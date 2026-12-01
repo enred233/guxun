@@ -233,25 +233,40 @@ internal class StockStore(
         addWatchlistItems(listOf(instrument), index)
     }
 
-    suspend fun addWatchlistItems(items: List<Instrument>, index: Int? = null, expected: AppSettings? = null): Int {
+    private fun AppSettings.requireImportTarget(expected: AppSettings) {
+        if (demoMode || serverUrl != expected.serverUrl || credential != expected.credential ||
+            serverConfigRevision != expected.serverConfigRevision) {
+            throw DataUnavailableException("服务器设置已改变，请重新导入。")
+        }
+    }
+
+    suspend fun requireImportSettings(expected: AppSettings) = settings.first().requireImportTarget(expected)
+
+    suspend fun addWatchlistItems(
+        items: List<Instrument>, index: Int? = null, expected: AppSettings? = null,
+        syncedRevisions: Set<String>? = null,
+    ): Int {
         var added = 0
         preferences.edit { values ->
             val settings = readSettings(values)
-            if (expected != null && (settings.demoMode || settings.serverUrl != expected.serverUrl ||
-                    settings.credential != expected.credential || settings.serverConfigRevision != expected.serverConfigRevision)) {
-                throw DataUnavailableException("服务器设置已改变，请重新导入。")
-            }
+            if (expected != null) settings.requireImportTarget(expected)
             val current = readWatchlist(values, settings.demoMode)
             val seen = current.mapTo(mutableSetOf(), Instrument::id)
-            val additions = items.filter { seen.add(it.id) }
+            val pending = readPending(values)
+            val removedDuringImport = pending.filter {
+                syncedRevisions != null && !it.add && it.revision !in syncedRevisions
+            }.mapTo(mutableSetOf(), PendingWatchChange::instrumentId)
+            val additions = items.filter { it.id !in removedDuringImport && seen.add(it.id) }
             if (additions.isEmpty()) return@edit
             val next = current.toMutableList().apply { addAll(index?.coerceIn(0, size) ?: size, additions) }
             values[if (settings.demoMode) demoWatchlist else liveWatchlist] = wireJson.encodeToString<List<Instrument>>(next)
             if (!settings.demoMode) {
                 val ids = additions.mapTo(mutableSetOf(), Instrument::id)
-                val pending = readPending(values).filterNot { it.instrumentId in ids }
-                val changes = additions.map { PendingWatchChange(it.id, true, UUID.randomUUID().toString()) }
-                values[pendingWatchlist] = wireJson.encodeToString(pending + changes)
+                val remaining = pending.filterNot { it.instrumentId in ids }
+                val changes = if (syncedRevisions != null) emptyList() else additions.map {
+                    PendingWatchChange(it.id, true, UUID.randomUUID().toString())
+                }
+                values[pendingWatchlist] = wireJson.encodeToString(remaining + changes)
             }
             added = additions.size
         }

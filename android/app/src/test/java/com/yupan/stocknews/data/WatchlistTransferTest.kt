@@ -64,4 +64,21 @@ class WatchlistTransferTest {
             assertEquals(listOf(stock), store.watchlist.first())
         }
     }
+
+    @Test fun serverConfirmedImportsDoNotQueueAnotherUploadOrUndoANewerRemoval() = runBlocking {
+        withPreferenceStore(File(folder.root, "import.preferences_pb")) { prefs ->
+            val store = StockStore(prefs, BuiltInServers(emptyList(), "")) { emptyList() }
+            val live = store.settings.first()
+            store.addWatchlistItems(listOf(stock), expected = live, syncedRevisions = emptySet())
+            assertEquals(listOf(stock), store.watchlist.first())
+            assertEquals(0, store.pendingChanges().size)
+            store.removeWatchlist(stock.id)
+            store.addWatchlistItems(listOf(stock), expected = live, syncedRevisions = emptySet())
+            assertEquals(emptyList<Instrument>(), store.watchlist.first())
+            val removal = store.pendingChanges().single()
+            store.addWatchlistItems(listOf(stock), expected = live, syncedRevisions = setOf(removal.revision))
+            assertEquals(listOf(stock), store.watchlist.first())
+            assertEquals(0, store.pendingChanges().size)
+        }
+    }
 }

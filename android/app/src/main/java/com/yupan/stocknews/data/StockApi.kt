@@ -54,6 +54,9 @@ internal interface StockApi {
     @GET("v1/watchlist")
     suspend fun watchlist(): WatchlistResponse
 
+    @POST("v1/watchlist/import")
+    suspend fun importWatchlist(@Body request: WatchlistBatchRequest): Response<WatchlistBatchResponse>
+
     @POST("v1/watchlist/items")
     suspend fun addWatchlistItem(@Body item: AddWatchlistItemRequest): Response<WatchlistItem>
 

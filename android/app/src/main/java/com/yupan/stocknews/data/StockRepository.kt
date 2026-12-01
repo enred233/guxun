@@ -445,28 +445,19 @@ class StockRepository(context: Context) {
 
     internal suspend fun importWatchlist(expected: AppSettings, text: String): WatchlistImportResult {
         if (expected.demoMode || expected.serverUrl.isBlank()) throw DataUnavailableException("请先连接真实服务器。")
-        val plan = withContext(Dispatchers.Default) {
-            parseWatchlistImport(text, watchlist.first().map(Instrument::id))
-        }
-        // Resolve authoritative eligibility and names before committing any local changes.
-        val verified = backend {
-            val api = api(expected)
-            plan.newItems.mapNotNull { item ->
-                val instrument = try {
-                    api.instrument(item.id)
-                } catch (error: HttpException) {
-                    if (error.code() != 404 && error.code() != 422) throw error
-                    error.response()?.errorBody()?.close()
-                    null
-                }
-                instrument?.takeIf {
-                    it.id == item.id && it.market == item.market && it.symbol == item.symbol &&
-                        it.tradableForMainland && (it.market != Market.HK || it.hkStockConnect == true)
-                }
+        return watchlistSync.withLock {
+            val plan = withContext(Dispatchers.Default) {
+                parseWatchlistImport(text, watchlist.first().map(Instrument::id))
+            }
+            val pendingAtStart = store.pendingChanges().mapTo(mutableSetOf(), PendingWatchChange::revision)
+            backend {
+                api(expected).mergeWatchlist(plan, checkSettings = {
+                    store.requireImportSettings(expected)
+                }, save = { items ->
+                    store.addWatchlistItems(items, expected = expected, syncedRevisions = pendingAtStart)
+                })
             }
         }
-        val added = store.addWatchlistItems(verified, expected = expected)
-        return WatchlistImportResult(added, plan.skipped + verified.size - added, plan.invalid + plan.newItems.size - verified.size)
     }
 
     suspend fun removeWatchlist(id: String) = store.removeWatchlist(id)

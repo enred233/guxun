@@ -1,5 +1,10 @@
 package com.yupan.stocknews.data
 
+import java.time.Instant
+import java.time.ZonedDateTime
+import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeParseException
+import kotlinx.coroutines.delay
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -7,6 +12,8 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.decodeFromJsonElement
+import retrofit2.HttpException
+import retrofit2.Response
 
 @Serializable
 internal data class BackupItem(
@@ -71,3 +78,89 @@ internal fun parseWatchlistImport(text: String, existingIds: Collection<String>)
 }
 
 internal data class WatchlistImportResult(val added: Int, val skipped: Int, val invalid: Int)
+
+@Serializable
+internal data class WatchlistBatchRequest(val items: List<AddWatchlistItemRequest>)
+
+@Serializable
+internal data class InvalidWatchlistItem(@SerialName("instrument_id") val instrumentId: String, val error: String)
+
+@Serializable
+internal data class WatchlistBatchResponse(
+    val added: Int, val skipped: Int, val invalid: List<InvalidWatchlistItem>, val items: List<WatchlistItem>,
+)
+
+private fun retryAfterMillis(header: String?): Long {
+    val value = header?.trim() ?: return 60_000L
+    value.toLongOrNull()?.takeIf { it >= 0 }?.let {
+        return it.coerceIn(1L, Long.MAX_VALUE / 1000) * 1000
+    }
+    return try {
+        val deadline = ZonedDateTime.parse(value, DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()
+        (deadline.toEpochMilli() - Instant.now().toEpochMilli()).coerceAtLeast(1000L)
+    } catch (_: DateTimeParseException) {
+        60_000L
+    }
+}
+
+private fun <T> Response<T>.importBody(): T {
+    if (!isSuccessful) throw HttpException(this)
+    return body() ?: throw DataUnavailableException("导入响应缺少标的信息。")
+}
+
+internal suspend fun StockApi.mergeWatchlist(
+    plan: WatchlistImport,
+    checkSettings: suspend () -> Unit,
+    save: suspend (List<Instrument>) -> Unit,
+    wait: suspend (Long) -> Unit = { delay(it) },
+): WatchlistImportResult {
+    suspend fun <T> request(call: suspend () -> T): T {
+        while (true) {
+            checkSettings()
+            try {
+                return call()
+            } catch (error: HttpException) {
+                error.response()?.errorBody()?.close()
+                if (error.code() != 429) throw error
+                wait(retryAfterMillis(error.response()?.headers()?.get("Retry-After")))
+            }
+        }
+    }
+
+    var added = 0
+    var skipped = plan.skipped
+    var invalid = plan.invalid
+    var legacy = false
+    for (chunk in plan.newItems.chunked(200)) {
+        if (!legacy) {
+            val body = WatchlistBatchRequest(chunk.map { AddWatchlistItemRequest(it.id) })
+            val result = try {
+                request { importWatchlist(body).importBody() }
+            } catch (error: HttpException) {
+                if (error.code() != 404) throw error
+                legacy = true
+                null
+            }
+            if (result != null) {
+                save(result.items.map(WatchlistItem::instrument))
+                added += result.added
+                skipped += result.skipped
+                invalid += result.invalid.size
+                continue
+            }
+        }
+        for (entry in chunk) {
+            val instrument = try {
+                request { addWatchlistItem(AddWatchlistItemRequest(entry.id)).importBody().instrument }.also { added++ }
+            } catch (error: HttpException) {
+                when (error.code()) {
+                    409 -> request { instrument(entry.id) }.also { skipped++ }
+                    404, 422 -> { invalid++; continue }
+                    else -> throw error
+                }
+            }
+            save(listOf(instrument))
+        }
+    }
+    return WatchlistImportResult(added, skipped, invalid)
+}
