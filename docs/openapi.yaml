@@ -1285,9 +1285,11 @@ components:
 
     DiagnosticsStorage:
       type: object
-      required: [db_size_bytes, news_count, unscored_news_count, watchlist_count]
+      required: [db_size_bytes, wal_size_bytes, shm_size_bytes, news_count, unscored_news_count, watchlist_count]
       properties:
         db_size_bytes: {type: integer, minimum: 0, description: SQLite 主文件大小（字节）}
+        wal_size_bytes: {type: integer, minimum: 0, description: SQLite WAL 文件字节数，文件不存在时为 0}
+        shm_size_bytes: {type: integer, minimum: 0, description: SQLite SHM 文件字节数，文件不存在时为 0}
         news_count: {type: integer, minimum: 0, description: 已存储的新闻总数}
         unscored_news_count: {type: integer, minimum: 0, description: 等待评分的有效新闻数}
         watchlist_count: {type: integer, minimum: 0}

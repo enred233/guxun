@@ -303,6 +303,8 @@ class DiagnosticsSources(BaseModel):
 
 class DiagnosticsStorage(BaseModel):
     db_size_bytes: int = Field(ge=0)
+    wal_size_bytes: int = Field(ge=0)
+    shm_size_bytes: int = Field(ge=0)
     news_count: int = Field(ge=0)
     unscored_news_count: int = Field(ge=0)
     watchlist_count: int = Field(ge=0)

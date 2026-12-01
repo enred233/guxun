@@ -105,9 +105,27 @@ def test_diagnostics_reports_runtime_status_and_redacts_secrets(
     assert health["status"] == "cooling"
     assert data["storage"] == {
         "db_size_bytes": db.path.stat().st_size, "news_count": 4, "unscored_news_count": 2, "watchlist_count": 8,
+        "wal_size_bytes": 0, "shm_size_bytes": 0,
     }
     for value in (api_key, FIXTURE_TOKEN, base_url, "fixture-gateway-value", str(tmp_path)):
         assert value not in response.text
+
+
+def test_storage_stats_tracks_live_sidecars_and_installs_backlog_index(db: Database) -> None:
+    with db.connect() as writer:
+        writer.execute("INSERT INTO meta (key,value) VALUES ('wal_test','active')")
+        writer.commit()
+        stats = db.storage_stats()
+        for sidecar in ("wal", "shm"):
+            size = Path(f"{db.path}-{sidecar}").stat().st_size
+            assert stats[f"{sidecar}_size_bytes"] == size > 0
+        writer.execute("DROP INDEX idx_news_unscored_valid")
+
+    db.init()
+    with db.connect() as conn:
+        assert "idx_news_unscored_valid" in {row["name"] for row in conn.execute("PRAGMA index_list(news)")}
+    stats = db.storage_stats()
+    assert stats["wal_size_bytes"] == stats["shm_size_bytes"] == 0
 
 
 @pytest.mark.parametrize("base_url", [None, "", "  "])

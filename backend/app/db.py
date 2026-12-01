@@ -259,6 +259,8 @@ class Database:
                 conn.execute("""UPDATE news SET filing_issuer_ids_json=instrument_hints_json
                     WHERE source_type='official' AND ((dup_count=0 AND related_sources_json='[]')
                         OR instrument_hints_json='[]')""")
+            conn.execute("""CREATE INDEX IF NOT EXISTS idx_news_unscored_valid ON news(scored_at)
+                WHERE scored_at IS NULL AND COALESCE(row_valid,1)=1""")
             conn.execute("CREATE INDEX IF NOT EXISTS idx_news_unchecked ON news(id) WHERE row_valid IS NULL")
             # Plain SQLite writers also invalidate the cached check. A change
             # to the cache itself must not recursively dirty the same row.
@@ -586,11 +588,15 @@ class Database:
                 (SELECT COUNT(*) FROM news) AS news_count,
                 (SELECT COUNT(*) FROM news WHERE scored_at IS NULL AND COALESCE(row_valid,1)=1) AS unscored_news_count,
                 (SELECT COUNT(*) FROM watchlist) AS watchlist_count""").fetchone()
-        try:
-            size = self.path.stat().st_size
-        except FileNotFoundError:
-            size = 0
-        return {"db_size_bytes": size, **dict(counts)}
+
+        def file_size(suffix: str) -> int:
+            try:
+                return self.path.with_name(self.path.name + suffix).stat().st_size
+            except FileNotFoundError:
+                return 0
+
+        return {"db_size_bytes": file_size(""), "wal_size_bytes": file_size("-wal"),
+                "shm_size_bytes": file_size("-shm"), **dict(counts)}
 
     @staticmethod
     def instrument_dict(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:

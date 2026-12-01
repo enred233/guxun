@@ -34,6 +34,7 @@ def test_gbk_text_survives_two_legacy_upgrades(client, db, tmp_path, monkeypatch
         # Both schemas predate cached row validation. Main also predates LLM assessments.
         conn.execute("DROP TRIGGER news_validate_changes")
         conn.execute("DROP INDEX idx_news_unchecked")
+        conn.execute("DROP INDEX idx_news_unscored_valid")
         for trigger in ("rank_publish", "rank_external_writer", "rank_expired_rows",
                         "rank_news_insert", "rank_news_update", "rank_news_delete"):
             conn.execute(f"DROP TRIGGER IF EXISTS {trigger}")
