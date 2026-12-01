@@ -110,7 +110,7 @@ internal class StockStore(
     }
 
     val settings = safeData.map(::readSettings).distinctUntilChanged()
-    val connectionDiagnostics = safeData.map { values ->
+    private fun readDiagnostics(values: Preferences): ServerDiagnostics? =
         values[lastConnectionCheck]?.let {
             try {
                 wireJson.decodeFromString<ServerDiagnostics>(it)
@@ -118,7 +118,7 @@ internal class StockStore(
                 null
             }
         }
-    }.distinctUntilChanged()
+    val connectionDiagnostics = safeData.map(::readDiagnostics).distinctUntilChanged()
     val welcomeCompleted = safeData.map { it[welcomeShown] ?: false }.distinctUntilChanged()
     val watchlist = safeData.map { values ->
         readWatchlist(values, readSettings(values).demoMode)
@@ -222,6 +222,7 @@ internal class StockStore(
                     lastSuccessAt = Instant.now().toString(),
                     scorer = info.scorer,
                     lastIngestAt = info.lastIngestAt,
+                    generation = (readDiagnostics(values)?.generation ?: 0) + 1,
                 ),
             )
             recorded = true

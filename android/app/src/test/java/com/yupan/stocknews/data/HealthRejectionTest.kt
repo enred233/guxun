@@ -23,6 +23,7 @@ class HealthRejectionTest {
     @Test fun onlyAuthenticatedProbeReportsTokenFailure() = runBlocking {
         withPreferenceStore(File(folder.root, "probe.preferences_pb")) { prefs ->
             val healthStatus = AtomicInteger(401)
+            val verificationStatus = AtomicInteger(403)
             val authenticated = CopyOnWriteArrayList<Boolean>()
             val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
             server.createContext("/") { exchange ->
@@ -30,7 +31,7 @@ class HealthRejectionTest {
                 authenticated += exchange.requestHeaders.containsKey("X-Api-Token")
                 val body = """{"status":"ok"}""".toByteArray()
                 exchange.responseHeaders.add("Content-Type", "application/json")
-                exchange.sendResponseHeaders(if (health) healthStatus.get() else 403, body.size.toLong())
+                exchange.sendResponseHeaders(if (health) healthStatus.get() else verificationStatus.get(), body.size.toLong())
                 exchange.responseBody.use { it.write(body) }
             }
             server.start()
@@ -52,6 +53,19 @@ class HealthRejectionTest {
                 assertNull(failed.healthRejection)
                 assertTrue(failed.unauthorized)
                 assertEquals(listOf(false, false, false, false, false, true), authenticated)
+
+                store.updateServerSettings(address.toString(), "")
+                for (status in listOf(401, 403)) {
+                    authenticated.clear()
+                    verificationStatus.set(status)
+                    val tokenless = probes.ensureConnection(false)
+                    assertFalse(tokenless.unauthorized)
+                    assertEquals(status, tokenless.tokenlessRejection)
+                    val manual = runCatching { probes.testConnection(address, null) }.exceptionOrNull()
+                    assertEquals(tokenlessRejectionMessage(status), manual?.message)
+                    // A tokenless 401 from server-info also tests the legacy watchlist endpoint.
+                    assertEquals(List(if (status == 401) 6 else 4) { false }, authenticated)
+                }
             } finally {
                 server.stop(0)
             }

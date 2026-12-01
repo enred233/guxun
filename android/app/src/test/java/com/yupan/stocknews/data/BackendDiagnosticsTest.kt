@@ -1,11 +1,58 @@
 package com.yupan.stocknews.data
 
+import java.io.File
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
+import org.junit.Rule
+import org.junit.rules.TemporaryFolder
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 import retrofit2.HttpException
 
 class BackendDiagnosticsTest {
+    @get:Rule val folder = TemporaryFolder()
+
+    @Test fun sameAddressReconnectRefreshesAboutAndLegacyDiagnostics() = runBlocking {
+        withPreferenceStore(File(folder.root, "reconnect.preferences_pb")) { prefs ->
+            val address = "https://example.test/".toHttpUrl()
+            val store = StockStore(prefs, BuiltInServers(emptyList(), "")) { emptyList() }
+            store.updateServerSettings(address.toString(), null)
+            var version = "1"
+            var online = true
+            val client = OkHttpClient.Builder().addInterceptor { chain ->
+                val request = chain.request()
+                val (code, json) = when {
+                    !online -> 503 to "{}"
+                    request.url.encodedPath == "/v1/health" -> 200 to """{"status":"ok"}"""
+                    request.url.encodedPath == "/v1/server-info" -> 200 to """{"version":"$version"}"""
+                    else -> 404 to "{}"
+                }
+                Response.Builder().request(request).protocol(Protocol.HTTP_1_1).message("test").code(code)
+                    .body(json.toResponseBody("application/json".toMediaType())).build()
+            }.build()
+            val probes = ServerConnections(store, client) { true }
+            val api = serverApi(address, null, client)
+            for (generation in 1L..2L) {
+                assertEquals("https://example.test", probes.ensureConnection(false).connection?.address)
+                assertEquals(generation, store.connectionDiagnostics.first()?.generation)
+                assertEquals(version, api.serverInfo().version)
+                assertEquals(version, api.fetchDiagnostics().legacyInfo?.version)
+                online = false
+                assertNull(probes.ensureConnection(false).connection)
+                assertEquals(generation, store.connectionDiagnostics.first()?.generation)
+                online = true
+                version = "2"
+            }
+        }
+    }
+
     @Test fun readsLiveStatusAndIgnoresFutureFields() {
         val json = """{
             "version":"1.0","token_configured":true,"extra":{},

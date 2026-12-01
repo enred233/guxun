@@ -48,6 +48,7 @@ internal data class ServerDiagnostics(
     val lastSuccessAt: String,
     val scorer: String? = null,
     val lastIngestAt: String? = null,
+    val generation: Long = 0,
 )
 
 internal data class ServerConnectionState(
@@ -55,6 +56,7 @@ internal data class ServerConnectionState(
     val needsLanPermission: Boolean = false,
     val httpStatus: Int? = null,
     val healthRejection: Int? = null,
+    val tokenlessRejection: Int? = null,
     val demoSelected: Boolean = false,
     val unavailable: Boolean = false,
 ) {
@@ -78,6 +80,7 @@ internal class ServerConnections(
         var needsLanPermission = false
         val failedStatus = AtomicInteger()
         val rejectedHealth = AtomicInteger()
+        val rejectedWithoutToken = AtomicInteger()
         fun rememberFailure(code: Int) {
             // Parallel candidate probes may fail differently. Prefer actionable authentication failures.
             if (code == 401 || code == 403) failedStatus.set(code)
@@ -97,7 +100,10 @@ internal class ServerConnections(
         suspend fun verify(probe: ActiveServerConnection): ServerConnectionState? {
             val address = requireNotNull(normalizedServerBase(probe.address))
             val credential = store.credentialFor(settings, address)
-            val info = probeOrNull(::rememberFailure) {
+            val info = probeOrNull({ code ->
+                if (credential == null && (code == 401 || code == 403)) rejectedWithoutToken.set(code)
+                else rememberFailure(code)
+            }) {
                 serverApi(address, credential, probeClient).connectionInfo(allowTokenlessFallback = credential == null)
             } ?: return null
             if (!store.rememberConnectedServer(settings, probe, info, leaveDemo = probeWhileDemo)) {
@@ -135,6 +141,7 @@ internal class ServerConnections(
             needsLanPermission = needsLanPermission,
             httpStatus = failedStatus.get().takeIf { it != 0 },
             healthRejection = rejectedHealth.get().takeIf { it != 0 },
+            tokenlessRejection = rejectedWithoutToken.get().takeIf { it != 0 },
             demoSelected = prefersDemo,
             unavailable = true,
         )
@@ -157,7 +164,13 @@ internal class ServerConnections(
             error.response()?.errorBody()?.close()
             throw DataUnavailableException(healthRejectionMessage(error.code()))
         }
-        val info = serverApi(address, credential, probeClient).connectionInfo(allowTokenlessFallback = credential == null)
+        val info = try {
+            serverApi(address, credential, probeClient).connectionInfo(allowTokenlessFallback = credential == null)
+        } catch (error: HttpException) {
+            if (credential != null || error.code() !in setOf(401, 403)) throw error
+            error.response()?.errorBody()?.close()
+            throw DataUnavailableException(tokenlessRejectionMessage(error.code()))
+        }
         if (address == (settings.pinnedBase ?: normalizedServerBase(settings.serverUrl)) && credential == settings.credential) {
             store.rememberConnectedServer(settings, active, info)
         }
@@ -225,6 +238,8 @@ internal suspend fun StockApi.connectionInfo(allowTokenlessFallback: Boolean = f
 }
 
 internal fun healthRejectionMessage(status: Int) = "健康检查被拒绝（HTTP $status），请检查反向代理或上游认证设置。"
+
+internal fun tokenlessRejectionMessage(status: Int) = "服务器拒绝了未携带令牌的请求（HTTP $status），请填写访问令牌或检查访问权限。"
 
 internal fun Context.hasLanPermission(): Boolean = Build.VERSION.SDK_INT < 37 ||
     checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED

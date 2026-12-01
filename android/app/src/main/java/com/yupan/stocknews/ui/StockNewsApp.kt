@@ -347,8 +347,10 @@ fun StockNewsApp(
                 }
                 composable(Tab.SETTINGS.route) {
                     val config = settings.dataPreferences()
-                    var info by remember(config) { mutableStateOf<ServerInfo?>(null) }
-                    LaunchedEffect(config, connection.active?.address) {
+                    val check by model.repository.connectionDiagnostics.collectAsStateWithLifecycle(initialValue = null)
+                    val generation = check?.takeIf { it.address == config.serverUrl }?.generation
+                    var info by remember(config, generation) { mutableStateOf<ServerInfo?>(null) }
+                    LaunchedEffect(config, connection.active?.address, generation) {
                         if (connection.active?.address == config.serverUrl) {
                             attempt { model.repository.aboutInfo(config) }.onSuccess { info = it }
                         }
@@ -365,7 +367,7 @@ fun StockNewsApp(
                         },
                         liveDiagnostics = {
                             if (!config.demoMode && config.credential != null && connection.active?.address == config.serverUrl) {
-                                androidx.compose.runtime.key(config) {
+                                androidx.compose.runtime.key(config, generation) {
                                     BackendDiagnosticsCard { model.repository.backendDiagnostics(config) }
                                 }
                             }

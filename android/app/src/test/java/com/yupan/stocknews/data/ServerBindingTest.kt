@@ -250,7 +250,8 @@ class ServerBindingTest {
             store.updateServerSettings(lan, null)
             val result = probes.ensureConnection(false)
             assertNull(result.connection)
-            assertTrue(result.unauthorized)
+            assertFalse(result.unauthorized)
+            assertEquals(401, result.tokenlessRejection)
             assertEquals(listOf(
                 Received("$lan/v1/health", Auth.NONE),
                 Received("$lan/v1/server-info", Auth.NONE),
@@ -366,7 +367,7 @@ class ServerBindingTest {
             probes.ensureConnection(false)
             assertEquals(Auth.SECOND, requests.last().auth)
             store.updateServerSettings(lan, "")
-            assertTrue(probes.ensureConnection(false).unauthorized)
+            assertEquals(401, probes.ensureConnection(false).tokenlessRejection)
             store.updateServerSettings("", null)
             assertEquals(tailscale, probes.ensureConnection(false).connection?.address)
             assertEquals(Auth.FIRST, requests.last().auth)

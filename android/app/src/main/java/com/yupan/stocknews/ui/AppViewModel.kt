@@ -19,6 +19,7 @@ import com.yupan.stocknews.data.SPARKLINE_BATCH_SIZE
 import com.yupan.stocknews.data.Quote
 import com.yupan.stocknews.data.StockNewsSummary
 import com.yupan.stocknews.data.healthRejectionMessage
+import com.yupan.stocknews.data.tokenlessRejectionMessage
 import com.yupan.stocknews.data.StockRepository
 import com.yupan.stocknews.data.ThemeMode
 import com.yupan.stocknews.data.normalizedServerBase
@@ -490,6 +491,7 @@ class AppViewModel(application: Application, private val savedState: SavedStateH
         }
         val title = when {
             resolved.unauthorized -> httpConnectionError(resolved.httpStatus)
+            resolved.tokenlessRejection != null -> tokenlessRejectionMessage(resolved.tokenlessRejection)
             resolved.healthRejection != null -> healthRejectionMessage(resolved.healthRejection)
             else -> httpConnectionError(resolved.httpStatus)
         } ?: when {
