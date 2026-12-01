@@ -4,7 +4,9 @@ These are current limitations of a self-hosted install. None of them block the p
 
 ## Some OpenAI batches fall back to heuristic scoring
 
-If a model response is truncated (for example by `max_output_tokens`) or cannot be parsed as JSON, that batch is scored with the deterministic rules and later batches still go to the configured LLM. A truncated body is not treated as a quota error and does not start the long cooldown. Persistent rate limits honor `Retry-After` with a short backoff; an insufficient-quota or billing error still triggers the longer scorer cooldown.
+The scorer retries truncated or unparsable multi-item responses by halving the batch and sending each half to the same provider. A four-item batch takes at most seven scoring attempts across the split. Items that still fail individually use the deterministic rules. If the shared timeout, rate limiter, spend cap, or provider cooldown prevents further requests, completed results are kept and remaining items use the rules.
+
+The provider stays available after a truncated response. Persistent rate limits honor `Retry-After` with a short backoff. An insufficient-quota or billing error triggers the longer scorer cooldown.
 
 If the share of heuristic results is higher than you expect, raise `OPENAI_MAX_OUTPUT_TOKENS` or rescore the affected window (see [SCORING.md](SCORING.md)).
 

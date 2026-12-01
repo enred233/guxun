@@ -229,23 +229,31 @@ class RateLimiter:
         self._lock = threading.Lock()
         self._times: list[float] = []
 
-    def wait(self) -> None:
+    def wait(self, *, deadline: float | None = None) -> None:
         try:
             limit = int(os.getenv("OPENAI_MAX_REQUESTS_PER_MINUTE", "30") or "30")
         except ValueError:
             limit = 30
         limit = max(1, limit)
-        with self._lock:
+        remaining = -1 if deadline is None else max(0, deadline - time.monotonic())
+        if not self._lock.acquire(timeout=remaining):
+            raise RateLimited("OpenAI rate limiter exceeded the request deadline", retry_after=1)
+        try:
             now = time.monotonic()
             window = [t for t in self._times if now - t < 60]
             if len(window) >= limit:
                 sleep_for = 60 - (now - window[0]) + 0.05
-                if sleep_for > 0:
-                    time.sleep(sleep_for)
+                if deadline is not None and now + sleep_for >= deadline:
+                    raise RateLimited("OpenAI rate limiter exceeded the request deadline", retry_after=sleep_for)
+                time.sleep(sleep_for)
                 now = time.monotonic()
                 window = [t for t in window if now - t < 60]
+            if deadline is not None and now >= deadline:
+                raise TimeoutError("OpenAI rate limiter exceeded the request deadline")
             window.append(now)
             self._times = window
+        finally:
+            self._lock.release()
 
 
 limiter = RateLimiter()

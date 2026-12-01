@@ -14,7 +14,7 @@ sys.path[:0] = [str(backend_dir), str(backend_dir.parent / "scoring")]
 
 from app.config import Settings
 from app.db import Database
-from app.instruments import COMMON_ALIASES, DEFAULT_WATCHLIST, seed_watchlist
+from app.instruments import COMMON_ALIASES, seed_watchlist
 
 # Importing main constructs its default ASGI application before fixtures run.
 _bootstrap = TemporaryDirectory(prefix="stocknews-pytest-")
@@ -37,7 +37,7 @@ def _clear_openai_api_key(monkeypatch):
     # and must never block on the shared process-wide OpenAI rate limiter.
     monkeypatch.delenv("OPENAI_API_KEY", raising=False)
     from stocknews_scoring import openai_usage
-    monkeypatch.setattr(openai_usage.limiter, "wait", lambda: None)
+    monkeypatch.setattr(openai_usage.limiter, "wait", lambda **_: None)
 
 
 @pytest.fixture

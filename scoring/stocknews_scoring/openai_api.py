@@ -5,7 +5,7 @@ import logging
 import os
 import re
 import time
-from time import perf_counter
+from time import monotonic
 
 from . import openai_usage
 from .prompts import PROMPT_VERSION
@@ -16,6 +16,10 @@ DEFAULT_OPENAI_MODEL = "gpt-5.4-mini"
 DEFAULT_MAX_OUTPUT_TOKENS = 3000
 
 
+class OutputTruncated(ValueError):
+    """The model reached its output token limit before completing the response."""
+
+
 def openai_model() -> str:
     return os.getenv("OPENAI_MODEL", DEFAULT_OPENAI_MODEL).strip() or DEFAULT_OPENAI_MODEL
 
@@ -24,7 +28,7 @@ def version_label() -> str:
     return f"openai-{openai_model()}/{PROMPT_VERSION}"
 
 
-def _timeout() -> float:
+def request_timeout() -> float:
     try:
         return max(5.0, float(os.getenv("OPENAI_TIMEOUT_SEC", "60") or "60"))
     except ValueError:
@@ -185,31 +189,36 @@ def _make_client(api_key: str, timeout: float):
 
 def run_openai(prompt: str, timeout: float) -> str:
     """Return the model text (JSON array or <<<JSON ... JSON>>> wrapper)."""
+    started = monotonic()
     from openai import APIStatusError, APITimeoutError, RateLimitError
 
     key = _api_key()
     model = openai_model()
-    budget_timeout = min(timeout, _timeout())
+    budget_timeout = min(timeout, request_timeout())
     max_out = _max_output_tokens()
     # Rough pre-flight estimate: ~1 token / 2 chars of prompt, modest reserved output.
     est_input = max(1, len(prompt) // 2)
-    openai_usage.check_budget(model, est_input, max_out)
+    if openai_usage.current_purpose() == "rescore":
+        openai_usage.ensure_rescore_budget(model, est_input, max_out)
+    else:
+        openai_usage.check_budget(model, est_input, max_out)
 
     client = _make_client(key, budget_timeout)
-    started = perf_counter()
     last_error: Exception | None = None
     for attempt in range(_max_retries() + 1):
-        remaining = budget_timeout - (perf_counter() - started)
+        remaining = budget_timeout - (monotonic() - started)
         if remaining <= 1:
             break
         try:
-            text, usage = _invoke(client, model, prompt, started + budget_timeout)
-            latency_ms = (perf_counter() - started) * 1000
+            text, usage, truncated = _invoke(client, model, prompt, started + budget_timeout)
+            latency_ms = (monotonic() - started) * 1000
             input_tokens = int(getattr(usage, "input_tokens", None) or getattr(usage, "prompt_tokens", 0) or 0)
             output_tokens = int(getattr(usage, "output_tokens", None) or getattr(usage, "completion_tokens", 0) or 0)
             details = getattr(usage, "input_tokens_details", None)
             cached = int(getattr(details, "cached_tokens", 0) or 0) if details is not None else 0
             openai_usage.record_usage(model, input_tokens, output_tokens, cached, latency_ms)
+            if truncated:
+                raise OutputTruncated("OpenAI response reached its output token limit")
             return text
         except RateLimitError as exc:
             details = _error_details(exc)
@@ -217,7 +226,7 @@ def run_openai(prompt: str, timeout: float) -> str:
             if is_billing_quota_error(details):
                 raise openai_usage.ProviderQuota(_redact(str(exc), key)) from exc
             delay = retry_after_seconds(details["headers"]) or 1.0
-            leftover = budget_timeout - (perf_counter() - started)
+            leftover = budget_timeout - (monotonic() - started)
             if attempt < _max_retries() and leftover > delay + 1:
                 logger.warning("OpenAI rate limit; backing off %.2fs attempt=%d", delay, attempt + 1)
                 time.sleep(min(delay, leftover - 1))
@@ -234,7 +243,7 @@ def run_openai(prompt: str, timeout: float) -> str:
                 raise openai_usage.ProviderQuota(_redact(str(exc), key)) from exc
             if status == 429:
                 delay = retry_after_seconds(details["headers"]) or 1.0
-                leftover = budget_timeout - (perf_counter() - started)
+                leftover = budget_timeout - (monotonic() - started)
                 if attempt < _max_retries() and leftover > delay + 1:
                     logger.warning("OpenAI HTTP 429; backing off %.2fs attempt=%d", delay, attempt + 1)
                     time.sleep(min(delay, leftover - 1))
@@ -245,11 +254,8 @@ def run_openai(prompt: str, timeout: float) -> str:
                 logger.warning("OpenAI HTTP %s attempt=%d", status, attempt + 1)
                 continue
             raise RuntimeError(_redact(f"OpenAI API error: {exc}", key)) from exc
-        except openai_usage.ProviderQuota:
-            raise
-        except openai_usage.RateLimited:
-            raise
-        except openai_usage.BudgetExceeded:
+        except (OutputTruncated, TimeoutError, openai_usage.ProviderQuota, openai_usage.RateLimited,
+                openai_usage.BudgetExceeded):
             raise
         except Exception as exc:
             raise RuntimeError(_redact(f"OpenAI request failed: {type(exc).__name__}: {exc}", key)) from exc
@@ -260,8 +266,7 @@ def run_openai(prompt: str, timeout: float) -> str:
 
 def _invoke(client, model: str, prompt: str, deadline: float):
     """Prefer the Responses API; fall back to Chat Completions. Share one deadline."""
-    from openai import APIStatusError, RateLimitError
-    from time import perf_counter
+    from openai import APIStatusError, APITimeoutError
 
     effort = _reasoning_effort()
     max_out = _max_output_tokens()
@@ -277,50 +282,46 @@ def _invoke(client, model: str, prompt: str, deadline: float):
     if effort and effort != "default":
         kwargs["reasoning"] = {"effort": effort}
 
-    def _is_quota(exc: BaseException) -> bool:
-        if isinstance(exc, RateLimitError):
-            return True
-        if isinstance(exc, APIStatusError) and getattr(exc, "status_code", None) == 429:
-            return True
-        return False
+    def is_terminal(exc: Exception) -> bool:
+        return isinstance(exc, (TimeoutError, APITimeoutError, openai_usage.RateLimited)) or (
+            isinstance(exc, APIStatusError)
+            and (exc.status_code == 429 or is_billing_quota_error(_error_details(exc)))
+        )
 
-    def remaining() -> float:
-        return max(0.1, deadline - perf_counter())
+    def reserve_request() -> float:
+        if deadline - monotonic() <= 1:
+            raise TimeoutError("OpenAI request timed out")
+        openai_usage.limiter.wait(deadline=deadline - 1)
+        remaining = deadline - monotonic()
+        if remaining <= 1:
+            raise TimeoutError("OpenAI request timed out")
+        return remaining
 
     def call_responses(payload: dict):
-        if remaining() <= 1:
-            raise TimeoutError("OpenAI request timed out")
-        openai_usage.limiter.wait()
-        return client.responses.create(**payload, timeout=remaining())
-
-    first: Exception | None = None
-    try:
-        response = call_responses(kwargs)
+        response = client.responses.create(**payload, timeout=reserve_request())
         text = (getattr(response, "output_text", None) or "").strip()
         status = getattr(response, "status", None)
+        reason = None
         if status and status != "completed":
             incomplete = getattr(response, "incomplete_details", None)
-            reason = getattr(incomplete, "reason", None) if incomplete is not None else None
+            reason = getattr(incomplete, "reason", None)
             logger.warning("OpenAI Responses status=%s incomplete_reason=%s chars=%d", status, reason or "-", len(text))
-        if not text:
-            raise ValueError("OpenAI Responses API returned empty text")
-        return text, getattr(response, "usage", None)
+        return text, getattr(response, "usage", None), reason == "max_output_tokens"
+
+    try:
+        return call_responses(kwargs)
     except Exception as exc:
-        if _is_quota(exc):
+        if is_terminal(exc):
             raise
         first = exc
 
     if "reasoning" in kwargs:
         kwargs.pop("reasoning", None)
         try:
-            response = call_responses(kwargs)
-            text = (getattr(response, "output_text", None) or "").strip()
-            if text:
-                return text, getattr(response, "usage", None)
+            return call_responses(kwargs)
         except Exception as exc:
-            if _is_quota(exc):
+            if is_terminal(exc):
                 raise
-            first = first or exc
 
     messages = [
         {
@@ -333,19 +334,16 @@ def _invoke(client, model: str, prompt: str, deadline: float):
         {"role": "user", "content": prompt},
     ]
     try:
-        if remaining() <= 1:
-            raise TimeoutError("OpenAI request timed out")
-        openai_usage.limiter.wait()
         completion = client.chat.completions.create(
-            model=model, messages=messages, timeout=remaining(),
+            model=model, messages=messages, timeout=reserve_request(),
             max_completion_tokens=max_out,
         )
     except Exception as exc:
-        if _is_quota(exc):
+        if is_terminal(exc):
             raise
-        raise first or exc
-    choice = completion.choices[0].message
-    text = (choice.content or "").strip()
-    if not text:
-        raise ValueError("OpenAI Chat Completions returned empty text")
-    return text, getattr(completion, "usage", None)
+        raise first from exc
+    usage = getattr(completion, "usage", None)
+    if not completion.choices:
+        return "", usage, False
+    choice = completion.choices[0]
+    return (choice.message.content or "").strip(), usage, getattr(choice, "finish_reason", None) == "length"

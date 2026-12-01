@@ -8,7 +8,7 @@ import json
 import math
 import re
 import subprocess
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -18,7 +18,7 @@ from time import monotonic
 from typing import TypeVar
 from unicodedata import category, normalize
 
-from . import llm_cli
+from . import llm_cli, openai_api, openai_usage
 from .claims import ClaimAssessment, issuer_aliases
 from .heuristic import (
     EVENT_TYPES, FORBIDDEN_WORDS, HEURISTIC_VERSION, MAX_HINT_RELEVANCE, MAX_THEME_RELEVANCE, MIN_THEME_RELEVANCE,
@@ -62,6 +62,7 @@ _OPENAI_BATCH_SIZE = 4
 _DEFAULT_BATCH_SIZE = 12
 _TRANSLATION_TIMEOUT = 45
 _ModelResponse = TypeVar("_ModelResponse")
+_ScoringRows = tuple[list[object], set[str], dict[str, ItemAssociations]]
 _HAN = re.compile(r"[\u3400-\u9fff]")
 _SENTENCE_END = re.compile(r"[。！？!?]+|\.(?=\s|$)")
 _NEWS_META = (
@@ -123,18 +124,15 @@ def _clean_text(value: object, maximum: int) -> str:
     return text[:maximum]
 
 
-def _parse_model_response(output: str) -> list[object]:
+def _parse_model_response(output: str, *, provider: str = "openai") -> list[object]:
     try:
         return llm_cli.parse_response(output)
     except ValueError:
-        # Do not scan a (possibly truncated) scoring payload for quota phrases.
-        # Financial wording such as "回购额度" previously triggered a 60-minute
-        # OpenAI cooldown after a successful HTTP 200.
-        if llm_cli.looks_like_json_answer(output):
-            logger.warning("Scoring model returned incomplete or invalid JSON (chars=%d)", len(output or ""))
-            raise
-        if llm_cli.quota_error(output):
+        # The OpenAI provider detects quota errors from API errors. Only the
+        # CLI providers may report an outage in successful process output.
+        if provider != "openai" and not llm_cli.looks_like_json_answer(output) and llm_cli.quota_error(output):
             raise llm_cli.QuotaError("provider quota was reached") from None
+        logger.warning("Scoring model returned incomplete or invalid JSON (chars=%d)", len(output))
         raise
 
 
@@ -330,25 +328,23 @@ class Scorer:
                     break
                 try:
                     return call(provider)
-                except llm_cli.QuotaError:
-                    self._cool_down(provider, quota=True)
-                except FileNotFoundError:
-                    self._cool_down(provider)
-                except subprocess.CalledProcessError as exc:
-                    if not llm_cli.quota_error(exc.stdout, exc.stderr):
-                        raise
-                    self._cool_down(provider, quota=True)
                 except Exception as exc:
-                    from . import openai_usage
-                    if isinstance(exc, openai_usage.RateLimited):
-                        self._cool_down(provider, quota=False, seconds=exc.retry_after)
-                        continue
-                    if isinstance(exc, (TimeoutError, RuntimeError, OSError)):
-                        # API 4xx/5xx, timeouts, and missing tools should fail over.
-                        self._cool_down(provider)
-                        continue
-                    raise
+                    if not self._cool_down_after_failure(provider, exc):
+                        raise
         return None
+
+    def _cool_down_after_failure(self, provider: str, exc: Exception) -> bool:
+        if isinstance(exc, llm_cli.QuotaError) or (
+            isinstance(exc, subprocess.CalledProcessError) and llm_cli.quota_error(exc.stdout, exc.stderr)
+        ):
+            self._cool_down(provider, quota=True)
+        elif isinstance(exc, openai_usage.RateLimited):
+            self._cool_down(provider, seconds=exc.retry_after)
+        elif isinstance(exc, (RuntimeError, OSError)):
+            self._cool_down(provider)
+        else:
+            return False
+        return True
 
     def translate_batch(self, news: list[RawNews], reasons: dict[str, str]) -> dict[str, tuple[str, str]]:
         """Translate headlines and condense the existing scoring reasons, without scoring again."""
@@ -367,6 +363,7 @@ class Scorer:
         try:
             rows = self._run_available_model(lambda provider: _parse_model_response(
                 llm_cli.run_llm(provider, prompt, min(self.timeout, _TRANSLATION_TIMEOUT), reasoning_effort="low"),
+                provider=provider,
             ))
         except (OSError, subprocess.SubprocessError, ValueError, RuntimeError, TimeoutError):
             return {}
@@ -487,28 +484,75 @@ class Scorer:
             return
         batch = [items[group[0][0]] for group in pending.values()]
         batch_links = {news_id: links_by_index[group[0][0]] for news_id, group in pending.items()}
-        candidates = matcher.candidates(list(batch_links.values()))
-        candidate_ids = {candidate.id for candidate in candidates}
-        prompt = build_prompt(batch, candidates, titles, associations=batch_links)
-        rows = _parse_model_response(llm_cli.run_llm(provider, prompt, self.timeout))
-        for row in rows:
-            if not isinstance(row, dict) or not isinstance(row.get("id"), str) or row["id"] not in pending:
-                continue
-            group = pending[row["id"]]
-            _, fingerprint, cache_path = group[0]
-            links = batch_links[row["id"]]
-            allowed_ids = links.candidate_ids() & candidate_ids
+        for rows, candidate_ids, associations in self._score_response_batches(provider, batch, batch_links, matcher, titles):
+            for row in rows:
+                if not isinstance(row, dict) or not isinstance(row.get("id"), str) or row["id"] not in associations:
+                    continue
+                group = pending.get(row["id"])
+                if group is None:
+                    continue
+                _, fingerprint, cache_path = group[0]
+                links = associations[row["id"]]
+                allowed_ids = links.candidate_ids() & candidate_ids
+                try:
+                    for index, _, _ in group:
+                        results[index] = _model_result(
+                            row, items[index], results[index], allowed_ids, links, version, use_model_novelty=True,
+                            matcher=matcher,
+                        )
+                except (KeyError, TypeError, ValueError):
+                    continue
+                self._write_cache(cache_path, {
+                    "fingerprint": fingerprint, "row": row, "candidates": sorted(allowed_ids), "history": history,
+                })
+                del pending[row["id"]]
+
+    def _score_response_batches(
+        self, provider: str, batch: list[RawNews], links: dict[str, ItemAssociations],
+        matcher: EntityMatcher, titles: tuple[str, ...],
+    ) -> Iterator[_ScoringRows]:
+        timeout = min(self.timeout, openai_api.request_timeout()) if provider == "openai" else self.timeout
+        minimum_timeout = 1 if provider == "openai" else 0
+        deadline = monotonic() + timeout
+
+        def request(chunk: list[RawNews]) -> _ScoringRows | None:
+            associations = {item.id: links[item.id] for item in chunk}
+            candidates = matcher.candidates(list(associations.values()))
+            prompt = build_prompt(chunk, candidates, titles, associations=associations)
+            remaining = deadline - monotonic()
+            if remaining <= minimum_timeout:
+                return None
             try:
-                for index, _, _ in group:
-                    results[index] = _model_result(
-                        row, items[index], results[index], allowed_ids, links, version, use_model_novelty=True, matcher=matcher,
-                    )
-            except (KeyError, TypeError, ValueError):
-                continue
-            self._write_cache(cache_path, {
-                "fingerprint": fingerprint, "row": row, "candidates": sorted(allowed_ids), "history": history,
-            })
-            del pending[row["id"]]
+                output = llm_cli.run_llm(provider, prompt, remaining)
+            except openai_api.OutputTruncated:
+                return None
+            try:
+                rows = _parse_model_response(output, provider=provider)
+            except ValueError:
+                return None
+            return rows, {candidate.id for candidate in candidates}, associations
+
+        def retry_halves(chunk: list[RawNews]) -> Iterator[_ScoringRows]:
+            middle = len(chunk) // 2
+            for half in (chunk[:middle], chunk[middle:]):
+                if deadline - monotonic() <= minimum_timeout or provider not in self._available_providers():
+                    return
+                response = request(half)
+                if response is not None:
+                    yield response
+                elif len(half) > 1:
+                    yield from retry_halves(half)
+
+        response = request(batch)
+        if response is not None:
+            yield response
+        elif len(batch) > 1:
+            try:
+                yield from retry_halves(batch)
+            except Exception as exc:
+                # Retain earlier results and stop this split on a provider failure.
+                if not self._cool_down_after_failure(provider, exc):
+                    raise
 
     @staticmethod
     def _read_cache(path: Path | None, fingerprint: str) -> dict | None:
