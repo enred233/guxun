@@ -57,10 +57,19 @@ internal data class DiagnosticsStorage(
     @SerialName("watchlist_count") val watchlistCount: Long? = null,
 )
 
-internal suspend fun StockApi.fetchDiagnostics(): BackendDiagnostics? = try {
-    diagnostics()
+internal data class ServerStatus(val diagnostics: BackendDiagnostics? = null, val legacyInfo: ServerInfo? = null)
+
+internal suspend fun StockApi.fetchDiagnostics(): ServerStatus = try {
+    ServerStatus(diagnostics = diagnostics())
 } catch (error: HttpException) {
     if (error.code() != 404) throw error
     error.response()?.errorBody()?.close()
-    null
+    val info = try {
+        serverInfo()
+    } catch (infoError: HttpException) {
+        if (infoError.code() != 404) throw infoError
+        infoError.response()?.errorBody()?.close()
+        null
+    }
+    ServerStatus(legacyInfo = info)
 }

@@ -15,7 +15,7 @@ class BackendDiagnosticsTest {
             "storage":{"unscored_news_count":2,"wal_size_bytes":4096,"shm_size_bytes":32768}
         }"""
         withServer({ path, _ -> if (path == "/v1/diagnostics") 200 to json else 404 to "{}" }) { api ->
-            val data = requireNotNull(api.fetchDiagnostics())
+            val data = requireNotNull(api.fetchDiagnostics().diagnostics)
             assertEquals("1.0", data.version)
             assertEquals(true, data.tokenConfigured)
             assertEquals("example", data.scorer.model)
@@ -35,8 +35,29 @@ class BackendDiagnosticsTest {
         assertNull(old.scorer.apiKeyConfigured)
     }
 
+    @Test fun refreshRecoversLegacyInfoAfterAnOfflineAttempt() {
+        var online = false
+        var version = "legacy-1"
+        withServer({ path, _ -> when {
+            !online -> 503 to "{}"
+            path == "/v1/server-info" -> 200 to """{"version":"$version","scorer":"heuristic"}"""
+            else -> 404 to "{}"
+        } }) { api ->
+            val failure = runCatching { api.fetchDiagnostics() }.exceptionOrNull() as HttpException
+            assertEquals(503, failure.code())
+            failure.response()?.errorBody()?.close()
+            online = true
+            assertEquals("legacy-1", api.fetchDiagnostics().legacyInfo?.version)
+            version = "legacy-2"
+            val refreshed = api.fetchDiagnostics()
+            assertNull(refreshed.diagnostics)
+            assertEquals("legacy-2", refreshed.legacyInfo?.version)
+            assertEquals("heuristic", refreshed.legacyInfo?.scorer)
+        }
+    }
+
     @Test fun onlyMissingEndpointReturnsUnsupported() {
-        withServer({ _, _ -> 404 to "{}" }) { api -> assertNull(api.fetchDiagnostics()) }
+        withServer({ _, _ -> 404 to "{}" }) { api -> assertEquals(ServerStatus(), api.fetchDiagnostics()) }
         for (status in listOf(401, 403, 503)) {
             withServer({ _, _ -> status to "{}" }) { api ->
                 val error = runCatching { api.fetchDiagnostics() }.exceptionOrNull() as HttpException

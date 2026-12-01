@@ -18,6 +18,7 @@ import com.yupan.stocknews.data.QuoteSparkline
 import com.yupan.stocknews.data.SPARKLINE_BATCH_SIZE
 import com.yupan.stocknews.data.Quote
 import com.yupan.stocknews.data.StockNewsSummary
+import com.yupan.stocknews.data.healthRejectionMessage
 import com.yupan.stocknews.data.StockRepository
 import com.yupan.stocknews.data.ThemeMode
 import com.yupan.stocknews.data.normalizedServerBase
@@ -487,7 +488,11 @@ class AppViewModel(application: Application, private val savedState: SavedStateH
             }
             return ConnectionUiState(active = active)
         }
-        val title = httpConnectionError(resolved.httpStatus) ?: when {
+        val title = when {
+            resolved.unauthorized -> httpConnectionError(resolved.httpStatus)
+            resolved.healthRejection != null -> healthRejectionMessage(resolved.healthRejection)
+            else -> httpConnectionError(resolved.httpStatus)
+        } ?: when {
             resolved.needsLanPermission -> "请先允许局域网访问。"
             resolved.demoSelected && !resolved.unavailable -> "演示数据已开启"
             else -> UNREACHABLE_SERVER

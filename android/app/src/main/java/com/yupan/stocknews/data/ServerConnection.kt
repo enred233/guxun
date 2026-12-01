@@ -54,6 +54,7 @@ internal data class ServerConnectionState(
     val connection: ActiveServerConnection? = null,
     val needsLanPermission: Boolean = false,
     val httpStatus: Int? = null,
+    val healthRejection: Int? = null,
     val demoSelected: Boolean = false,
     val unavailable: Boolean = false,
 ) {
@@ -76,10 +77,15 @@ internal class ServerConnections(
         val hasLanAccess = hasLanPermission()
         var needsLanPermission = false
         val failedStatus = AtomicInteger()
+        val rejectedHealth = AtomicInteger()
         fun rememberFailure(code: Int) {
             // Parallel candidate probes may fail differently. Prefer actionable authentication failures.
             if (code == 401 || code == 403) failedStatus.set(code)
             else if (code in 500..599) failedStatus.compareAndSet(0, code)
+        }
+
+        fun rememberHealthFailure(code: Int) {
+            if (code == 401 || code == 403) rejectedHealth.set(code) else rememberFailure(code)
         }
 
         fun canProbe(address: HttpUrl): Boolean {
@@ -101,7 +107,7 @@ internal class ServerConnections(
         }
 
         suspend fun probe(address: HttpUrl): ServerConnectionState? =
-            if (canProbe(address)) probeOrNull(::rememberFailure) { measureHealth(address) }?.let { verify(it) } else null
+            if (canProbe(address)) probeOrNull(::rememberHealthFailure) { measureHealth(address) }?.let { verify(it) } else null
 
         if (pinned != null) {
             probe(pinned)?.let { return@withLock it }
@@ -112,7 +118,7 @@ internal class ServerConnections(
                     probe(last)?.let { return@withLock it }
                 }
                 val candidates = builtIns.addresses.filter { it != last && it.channel() == channel && canProbe(it) }
-                race(candidates, ::rememberFailure, ::verify)?.let { return@withLock it }
+                race(candidates, ::rememberHealthFailure, ::verify)?.let { return@withLock it }
             }
 
             // Discovery addresses are tried without the built-in token.
@@ -122,12 +128,13 @@ internal class ServerConnections(
             val discovered = cachedAddresses.mapNotNull(::normalizedServerBase).distinct().filter {
                 it != last && it !in builtIns.addresses && !builtIns.isRetiredQuickTunnel(it) && canProbe(it)
             }
-            race(discovered, ::rememberFailure, ::verify)?.let { return@withLock it }
+            race(discovered, ::rememberHealthFailure, ::verify)?.let { return@withLock it }
         }
 
         ServerConnectionState(
             needsLanPermission = needsLanPermission,
             httpStatus = failedStatus.get().takeIf { it != 0 },
+            healthRejection = rejectedHealth.get().takeIf { it != 0 },
             demoSelected = prefersDemo,
             unavailable = true,
         )
@@ -143,7 +150,13 @@ internal class ServerConnections(
         if (address.channel() == ServerChannel.LAN && !hasLanPermission()) {
             throw DataUnavailableException("请先允许局域网访问。")
         }
-        val active = measureHealth(address)
+        val active = try {
+            measureHealth(address)
+        } catch (error: HttpException) {
+            if (error.code() !in setOf(401, 403)) throw error
+            error.response()?.errorBody()?.close()
+            throw DataUnavailableException(healthRejectionMessage(error.code()))
+        }
         val info = serverApi(address, credential, probeClient).connectionInfo(allowTokenlessFallback = credential == null)
         if (address == (settings.pinnedBase ?: normalizedServerBase(settings.serverUrl)) && credential == settings.credential) {
             store.rememberConnectedServer(settings, active, info)
@@ -210,6 +223,8 @@ internal suspend fun StockApi.connectionInfo(allowTokenlessFallback: Boolean = f
     watchlist()
     ServerInfo()
 }
+
+internal fun healthRejectionMessage(status: Int) = "健康检查被拒绝（HTTP $status），请检查反向代理或上游认证设置。"
 
 internal fun Context.hasLanPermission(): Boolean = Build.VERSION.SDK_INT < 37 ||
     checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED

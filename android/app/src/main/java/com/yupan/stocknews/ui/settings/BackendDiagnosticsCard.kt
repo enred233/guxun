@@ -19,17 +19,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.yupan.stocknews.data.BackendDiagnostics
-import com.yupan.stocknews.data.ServerInfo
+import com.yupan.stocknews.data.ServerStatus
 import com.yupan.stocknews.ui.attempt
 import com.yupan.stocknews.ui.connectionError
 import java.util.Locale
 
 @Composable
-internal fun BackendDiagnosticsCard(info: ServerInfo?, load: suspend () -> BackendDiagnostics?) {
+internal fun BackendDiagnosticsCard(load: suspend () -> ServerStatus) {
     var refresh by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
-    var snapshot by remember { mutableStateOf<BackendDiagnostics?>(null) }
+    var snapshot by remember { mutableStateOf<ServerStatus?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(refresh) {
         loading = true
@@ -46,7 +45,7 @@ internal fun BackendDiagnosticsCard(info: ServerInfo?, load: suspend () -> Backe
                 Text("服务器运行状态", Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
                 TextButton(onClick = { refresh++ }, enabled = !loading) { Text(if (loading) "刷新中…" else "刷新") }
             }
-            snapshot?.let { data ->
+            snapshot?.diagnostics?.let { data ->
                 data.version?.let { Text("后端版本 $it") }
                 with(data.scorer) {
                     preferred?.let { Text("首选评分器 · $it") }
@@ -63,10 +62,10 @@ internal fun BackendDiagnosticsCard(info: ServerInfo?, load: suspend () -> Backe
                 data.storage.unscored?.let { Text("待评分新闻 · ${it} 条") }
                 data.tokenConfigured?.let { Text("已配置访问令牌 · " + if (it) "是" else "否") }
             }
-            if (!loading && error == null && snapshot == null) {
+            if (!loading && error == null && snapshot?.diagnostics == null) {
                 Text("此服务器未提供详细诊断。")
-                info?.version?.let { Text("后端版本 $it") }
-                info?.scorer?.let { Text("评分器 · $it") }
+                snapshot?.legacyInfo?.version?.let { Text("后端版本 $it") }
+                snapshot?.legacyInfo?.scorer?.let { Text("评分器 · $it") }
             }
             error?.let { Text("刷新失败 · $it", color = MaterialTheme.colorScheme.error) }
         }

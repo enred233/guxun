@@ -97,6 +97,14 @@ private enum class Tab(val route: String, val title: String, val icon: ImageVect
     SETTINGS("settings", "我的", Icons.Filled.Person),
 }
 
+internal class LanPermissionPrompt(var attempted: Boolean = false) {
+    fun launch(automatic: Boolean, request: () -> Unit) {
+        if (automatic && attempted) return
+        attempted = true
+        request()
+    }
+}
+
 private val idArgument = listOf(navArgument("id") { type = NavType.StringType })
 
 @Composable
@@ -131,27 +139,30 @@ fun StockNewsApp(
     }
     val context = LocalContext.current
     var pendingLanAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-    var lanPrompted by rememberSaveable { mutableStateOf(false) }
+    val lanPrompt = rememberSaveable(saver = androidx.compose.runtime.saveable.Saver(
+        save = { prompt: LanPermissionPrompt -> prompt.attempted }, restore = { LanPermissionPrompt(it) },
+    )) { LanPermissionPrompt() }
     val lanPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val action = pendingLanAction
         pendingLanAction = null
         if (granted) action?.invoke() else model.lanAccessDenied()
     }
-    fun withLanAccess(required: Boolean, action: () -> Unit) {
+    fun withLanAccess(required: Boolean, automatic: Boolean = false, action: () -> Unit) {
         if (required && Build.VERSION.SDK_INT >= 37 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_LOCAL_NETWORK) !=
             PackageManager.PERMISSION_GRANTED
         ) {
-            pendingLanAction = action
-            lanPermission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+            lanPrompt.launch(automatic) {
+                pendingLanAction = action
+                lanPermission.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+            }
         } else {
             action()
         }
     }
     LaunchedEffect(connection.needsLanPermission, welcomeCompleted) {
-        if (welcomeCompleted == true && connection.needsLanPermission && !lanPrompted) {
-            lanPrompted = true
-            withLanAccess(true) { model.retryConnection() }
+        if (welcomeCompleted == true && connection.needsLanPermission) {
+            withLanAccess(true, automatic = true) { model.retryConnection() }
         }
     }
     LaunchedEffect(model, context, welcomeCompleted) {
@@ -337,7 +348,11 @@ fun StockNewsApp(
                 composable(Tab.SETTINGS.route) {
                     val config = settings.dataPreferences()
                     var info by remember(config) { mutableStateOf<ServerInfo?>(null) }
-                    LaunchedEffect(config) { info = attempt { model.repository.aboutInfo(config) }.getOrNull() }
+                    LaunchedEffect(config, connection.active?.address) {
+                        if (connection.active?.address == config.serverUrl) {
+                            attempt { model.repository.aboutInfo(config) }.onSuccess { info = it }
+                        }
+                    }
                     SettingsScreen(
                         serverInfo = info,
                         watchlistTransfer = {
@@ -351,7 +366,7 @@ fun StockNewsApp(
                         liveDiagnostics = {
                             if (!config.demoMode && config.credential != null && connection.active?.address == config.serverUrl) {
                                 androidx.compose.runtime.key(config) {
-                                    BackendDiagnosticsCard(info) { model.repository.backendDiagnostics(config) }
+                                    BackendDiagnosticsCard { model.repository.backendDiagnostics(config) }
                                 }
                             }
                         },
