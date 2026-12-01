@@ -82,6 +82,7 @@ fun SettingsScreen(
     onOpenBookmarks: () -> Unit = {},
     serverInfo: ServerInfo? = null,
     liveDiagnostics: (@Composable () -> Unit)? = null,
+    watchlistTransfer: (@Composable () -> Unit)? = null,
 ) {
     var address by rememberSaveable(settings.manualServerUrl, settings.serverConfigRevision) {
         mutableStateOf(settings.manualServerUrl)
@@ -228,6 +229,10 @@ fun SettingsScreen(
                     "演示数据", "用内置样例体验新闻与行情", settings.demoMode, onDemoChange,
                     enabled = !connection.busy,
                 )
+            }
+
+            if (watchlistTransfer != null) {
+                SettingsSection("自选备份") { watchlistTransfer() }
             }
 
             if (reminderSettings != null) {

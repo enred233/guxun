@@ -76,6 +76,7 @@ import com.yupan.stocknews.ui.news.NewsDetailScreen
 import com.yupan.stocknews.ui.news.SignalGuideSheet
 import com.yupan.stocknews.ui.settings.ConnectionDiagnosticsScreen
 import com.yupan.stocknews.ui.settings.HotConnectionStatus
+import com.yupan.stocknews.ui.settings.WatchlistTransferControls
 import com.yupan.stocknews.ui.settings.BackendDiagnosticsCard
 import com.yupan.stocknews.ui.settings.SettingsScreen
 import com.yupan.stocknews.ui.settings.hotConnectionStatus
@@ -339,6 +340,14 @@ fun StockNewsApp(
                     LaunchedEffect(config) { info = attempt { model.repository.aboutInfo(config) }.getOrNull() }
                     SettingsScreen(
                         serverInfo = info,
+                        watchlistTransfer = {
+                            androidx.compose.runtime.key(config) {
+                                val current by model.repository.watchlist.collectAsStateWithLifecycle(initialValue = null)
+                                WatchlistTransferControls(current, config.demoMode, connection.active?.address == config.serverUrl) {
+                                    model.repository.importWatchlist(config, it)
+                                }
+                            }
+                        },
                         liveDiagnostics = {
                             if (!config.demoMode && config.credential != null && connection.active?.address == config.serverUrl) {
                                 androidx.compose.runtime.key(config) {
