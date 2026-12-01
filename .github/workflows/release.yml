@@ -80,28 +80,23 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
+          set -euo pipefail
           tag="$GITHUB_REF_NAME"
           apk="guxun-${tag}-oss.apk"
           sums=SHA256SUMS.txt
-          files=("dist/$apk" "dist/$sums")
-          if names=$(gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null); then
-            if grep -Fxq "$apk" <<< "$names"; then
-              # A prior run can have a different debug signature. Hash the attached binary.
-              mkdir -p dist/published
-              gh release download "$tag" --pattern "$apk" --dir dist/published
-              (cd dist/published && sha256sum "$apk") > "dist/$sums"
-            else
-              gh release upload "$tag" "dist/$apk"
-            fi
-            if grep -Fxq "$sums" <<< "$names"; then
-              gh release download "$tag" --pattern "$sums" --output "dist/published-$sums"
-              if ! cmp -s "dist/published-$sums" "dist/$sums"; then
-                gh release upload "$tag" "dist/$sums" --clobber
-              fi
-            else
-              gh release upload "$tag" "dist/$sums"
-            fi
-          else
+          scratch=$(mktemp -d)
+          trap 'rm -rf -- "$scratch"' EXIT
+          (cd dist && sha256sum "$apk") > "$scratch/expected"
+          cmp "dist/$sums" "$scratch/expected"
+
+          # The authenticated release list includes drafts. A failed page aborts lookup.
+          lookup() {
+            gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' |
+              jq -sc --arg tag "$tag" '[.[][] | select(.tag_name == $tag) | .id] | unique |
+                if length > 1 then error("Multiple releases for tag") else .[0] // empty end'
+          }
+          id=$(lookup)
+          if [[ -z "$id" ]]; then
             awk -v version="${tag#v}" '
               /^## / { section = $2 }
               section == version || section == "[" version "]"
@@ -117,5 +112,37 @@ jobs:
             if [[ -s release-notes.md ]]; then
               notes=(--notes-file release-notes.md)
             fi
-            gh release create "$tag" "${files[@]}" --verify-tag --title "$tag" "${notes[@]}"
+            gh release create "$tag" --draft --verify-tag --title "$tag" "${notes[@]}"
+            id=$(lookup)
+            [[ -n "$id" ]] || { echo "Created draft is missing from release list" >&2; exit 1; }
+          fi
+
+          release="repos/{owner}/{repo}/releases/$id"
+          metadata=$(gh api "$release")
+          draft=$(jq -r '.draft | if type == "boolean" then . else error("Missing draft status") end' <<< "$metadata")
+          if [[ "$draft" == true ]]; then
+            for name in "$apk" "$sums"; do
+              digest=$(sha256sum "dist/$name" | cut -d' ' -f1)
+              if jq -e --arg name "$name" --arg sha "sha256:$digest" \
+                  'any(.assets[]; .name == $name and .state == "uploaded" and .digest == $sha)' <<< "$metadata" >/dev/null; then
+                continue
+              fi
+              # Only a draft may have assets replaced after an interrupted build.
+              [[ $(gh api "$release" --jq '.draft') == true ]] || { echo "Draft state changed" >&2; exit 1; }
+              gh release upload "$tag" "dist/$name" --clobber
+            done
+          fi
+
+          metadata=$(gh api "$release")
+          for name in "$apk" "$sums"; do
+            asset=$(jq -er --arg name "$name" 'first(.assets[] | select(.name == $name and .state == "uploaded") | .id)
+              // error("Release asset missing: " + $name)' <<< "$metadata")
+            gh api -H 'Accept: application/octet-stream' "repos/{owner}/{repo}/releases/assets/$asset" > "$scratch/$name"
+          done
+          (cd "$scratch" && sha256sum "$apk") > "$scratch/attached"
+          cmp "$scratch/$sums" "$scratch/attached" || { echo "Attached APK and checksum differ" >&2; exit 1; }
+          if [[ "$draft" == true ]]; then
+            cmp "dist/$sums" "$scratch/$sums"
+            published_draft=$(gh api --method PATCH "$release" -F draft=false --jq '.draft')
+            [[ "$published_draft" == false ]] || { echo "Release is still a draft" >&2; exit 1; }
           fi
