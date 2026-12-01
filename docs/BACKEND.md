@@ -11,11 +11,13 @@ The backend is a FastAPI application with a SQLite database and an in-process sc
 
 A local virtualenv or the repository `Dockerfile` is enough to run it. The process listens on port 8000. `/v1/health` is unauthenticated and returns `{"status": "ok"}` when the API is up. It does not, by itself, prove that ingest or scoring has succeeded recently; use authenticated `/v1/server-info` for those details.
 
+After `docker compose up`, open [the status and setup page](http://127.0.0.1:8000/) on the server host. The public page shows the backend version, checks health, and explains how to connect Android. It displays no secrets. The optional diagnostics form clears the password field on submit and sends the token in the `X-Api-Token` header to `/v1/diagnostics`. The browser keeps the token in memory only for that request.
+
 ## Authentication and CORS
 
 Set `API_TOKEN` to a long random value before the service is reachable from another device. With a token configured:
 
-- `/v1/health` and CORS preflight stay open
+- `GET /`, `HEAD /`, `/v1/health` and CORS preflight stay open
 - every other route requires the `X-Api-Token` header or a `token` query parameter
 
 `/v1/server-info` and `/v1/diagnostics` always require a configured token. An empty token is appropriate only for a trusted loopback experiment. `CORS_ORIGINS` is a comma-separated allow-list. Leaving it empty disables browser cross-origin access.
@@ -90,6 +92,7 @@ The authoritative list of routes, parameters, and schemas is [openapi.yaml](open
 
 | Method | Path | Purpose |
 | --- | --- | --- |
+| `GET` | `/` | Public status and Android setup page (also supports `HEAD`) |
 | `GET` | `/v1/health` | Liveness |
 | `GET` | `/v1/server-info` | Version, scorer, ingest time, per-source health (token always required) |
 | `GET` | `/v1/diagnostics` | Operator view of uptime, scoring usage and cooldown, source configuration and health, and SQLite storage (token always required) |

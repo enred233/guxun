@@ -43,7 +43,7 @@ Always set `API_TOKEN` in `backend/.env` (or the root `.env` used by Docker) bef
 | Variable | Default | Meaning |
 | --- | --- | --- |
 | `DB_PATH` | `data/app.db` | SQLite database; created automatically with WAL enabled |
-| `API_TOKEN` | empty | Required for `/v1/server-info`. When set, every route except `/v1/health` and CORS preflight needs `X-Api-Token` or a `token` query parameter |
+| `API_TOKEN` | empty | Always required for `/v1/server-info` and `/v1/diagnostics`. When set, every route except `GET /`, `HEAD /`, `/v1/health` and CORS preflight needs `X-Api-Token` or a `token` query parameter |
 | `SCORER` | `openai` | `openai`, `heuristic`, or the optional `codex` / `kimi` CLI fallbacks |
 | `OPENAI_API_KEY` | empty | Key for official OpenAI or another OpenAI-compatible provider |
 | `OPENAI_MODEL` | `gpt-5.4-mini` | Model ID understood by the chosen provider |

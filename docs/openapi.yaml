@@ -10,7 +10,7 @@ info:
     **不是投资建议**，响应中不得出现买入、卖出或目标价。
 
     非正式来源必须 `is_rumor: true`，并提供 `credibility` 与来源链接。
-    单用户。若服务端设置了 API_TOKEN，则除 /v1/health 和 CORS OPTIONS 预检外，所有请求需带
+    单用户。若服务端设置了 API_TOKEN，则除 GET /、HEAD /、/v1/health 和 CORS OPTIONS 预检外，所有请求需带
     请求头 `X-Api-Token: <token>`（或查询参数 `token=`），否则 401。
     `/v1/server-info` 和 `/v1/diagnostics` 始终需要配置并提供有效的 API Token。
     每个客户端 IP 每 60 秒最多请求 120 次，超出返回 429；JSON 请求体最大 16 KiB，超出返回 413。
@@ -30,6 +30,19 @@ tags:
   - name: news
 
 paths:
+  /:
+    get:
+      tags: [meta]
+      summary: 服务状态与 Android 连接说明
+      operationId: getDashboard
+      security: []
+      responses:
+        "200":
+          description: 公开 HTML 页面，运行诊断需另外提供有效令牌
+          content:
+            text/html:
+              schema: {type: string}
+
   /v1/health:
     get:
       tags: [meta]
