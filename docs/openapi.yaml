@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Stock News App API
-  version: 0.2.0
+  version: 1.1.0
   summary: 个人自用的自选行情与新闻影响排序 API
   description: |
     MVP 契约草案。覆盖内地投资者可交易的 A 股、港股通、美股。
@@ -15,7 +15,8 @@ info:
     `/v1/server-info` 和 `/v1/diagnostics` 始终需要配置并提供有效的 API Token。
     每个客户端 IP 每 60 秒最多请求 120 次，超出返回 429；JSON 请求体最大 16 KiB，超出返回 413。
   license:
-    name: Proprietary (private personal use)
+    name: MIT License
+    identifier: MIT
 
 servers:
   - url: http://127.0.0.1:8000

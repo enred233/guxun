@@ -50,12 +50,15 @@ jobs:
         run: |
           sh deploy/build-oss-apk.sh
           cd dist
-          sha256sum guxun-oss.apk > SHA256SUMS.txt
+          apk="guxun-${GITHUB_REF_NAME}-oss.apk"
+          mv guxun-oss.apk "$apk"
+          sha256sum "$apk" > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
       - uses: actions/upload-artifact@v7
         with:
           name: oss-apk
           path: |
-            dist/guxun-oss.apk
+            dist/guxun-${{ github.ref_name }}-oss.apk
             dist/SHA256SUMS.txt
           if-no-files-found: error
 
@@ -78,30 +81,26 @@ jobs:
         shell: bash
         run: |
           tag="$GITHUB_REF_NAME"
-          apk=guxun-oss.apk
+          apk="guxun-${tag}-oss.apk"
           sums=SHA256SUMS.txt
           files=("dist/$apk" "dist/$sums")
           if names=$(gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null); then
-            count=$(grep -Fxc -e "$apk" -e "$sums" <<< "$names" || true)
-            case "$count" in
-              0) gh release upload "$tag" "${files[@]}" ;;
-              1)
-                if grep -Fxq "$apk" <<< "$names"; then
-                  # The published APK may have a different debug signature than this build.
-                  mkdir -p dist/published
-                  gh release download "$tag" --pattern "$apk" --dir dist/published
-                  (cd dist/published && sha256sum "$apk") > "dist/$sums"
-                  gh release upload "$tag" "dist/$sums"
-                else
-                  gh release download "$tag" --pattern "$sums" --output "dist/published-$sums"
-                  if ! cmp -s "dist/published-$sums" "dist/$sums"; then
-                    gh release upload "$tag" "dist/$sums" --clobber
-                  fi
-                  gh release upload "$tag" "dist/$apk"
-                fi
-                ;;
-              2) echo 'The release already contains the GuXun APK and checksum.' ;;
-            esac
+            if grep -Fxq "$apk" <<< "$names"; then
+              # A prior run can have a different debug signature. Hash the attached binary.
+              mkdir -p dist/published
+              gh release download "$tag" --pattern "$apk" --dir dist/published
+              (cd dist/published && sha256sum "$apk") > "dist/$sums"
+            else
+              gh release upload "$tag" "dist/$apk"
+            fi
+            if grep -Fxq "$sums" <<< "$names"; then
+              gh release download "$tag" --pattern "$sums" --output "dist/published-$sums"
+              if ! cmp -s "dist/published-$sums" "dist/$sums"; then
+                gh release upload "$tag" "dist/$sums" --clobber
+              fi
+            else
+              gh release upload "$tag" "dist/$sums"
+            fi
           else
             awk -v version="${tag#v}" '
               /^## / { section = $2 }

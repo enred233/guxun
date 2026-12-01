@@ -47,7 +47,7 @@ Sources are grouped so you can switch them off without editing code:
 
 `DISABLED_NEWS_SOURCES` accepts a comma-separated list of IDs or display names (for example `cls`, `cnbc_top`, `google_news`). Each source has its own timeout, retry, and failure counter. A single blocked or rate-limited source does not stop the others.
 
-Set `CUSTOM_RSS_FEEDS` to `Desk|https://example.org/rss,Markets|https://example.org/atom` or `[{"name":"Markets","url":"https://example.org/atom"}]`. JSON supports literal commas. Supply direct HTTP(S) URLs without credentials. The collector rejects redirects, applies a five-second request timeout and limits each decoded body to 2 MiB. Invalid entries are logged by position. Repeated normalized URLs use the first name. Each URL has a stable `custom_rss:` ID in `/v1/diagnostics` under `sources.custom_rss_feeds`. Disable one ID or every feed with a given display name via `DISABLED_NEWS_SOURCES`. Set all three built-in news flags above to false for custom-only collection. The custom group runs every `INGEST_INTERVAL_SEC` seconds.
+Set `CUSTOM_RSS_FEEDS` to `Desk|https://example.org/rss,Markets|https://example.org/atom` or `[{"name":"Markets","url":"https://example.org/atom"}]`. JSON supports literal commas. Supply direct HTTP(S) URLs without credentials. The collector rejects redirects, applies a five-second request timeout and limits each decoded body to 2 MiB. Invalid entries are logged by position. Repeated normalized URLs use the first name. Each URL has a stable `custom_rss:` ID in `/v1/diagnostics` under `sources.custom_rss_feeds`. Disable one ID or every feed with a given display name via `DISABLED_NEWS_SOURCES`. Set all three built-in news flags above to false for custom-only collection. The custom group runs every `INGEST_INTERVAL_SEC` seconds while at least one feed is enabled. Custom feeds observe cached robots.txt rules and persist Retry-After cooldowns across restarts. Relative article links resolve against the feed URL. Articles with unusable links remain visible without a source link. Display labels carry no publisher verification weight.
 
 Each ingest round inserts at most 300 new rows and reserves space for watchlist-specific stories so a burst of global headlines cannot crowd them out. Incoming items are clustered in a six-hour window when title-character bigram Jaccard is at least 0.5, or when they share a distinctive figure plus at least two entities or keywords. The highest-credibility source remains the primary row; the others are attached as `related_sources`.
 
@@ -94,6 +94,7 @@ The authoritative list of routes, parameters, and schemas is [openapi.yaml](open
 | `GET` | `/v1/market-status`, `/v1/market-overview` | Session flags and index snapshots |
 | `GET` | `/v1/instruments`, `/v1/instruments/{id}` | Searchable catalog |
 | `GET` / `POST` / `DELETE` | `/v1/watchlist` and `/v1/watchlist/items` | Personal watchlist |
+| `POST` | `/v1/watchlist/import` | Merge up to 200 catalog IDs and report duplicates and ineligible entries |
 | `GET` | `/v1/quotes`, `/v1/watchlist/quotes`, `/v1/quotes/sparklines`, `/v1/quotes/{id}/history` | Prices and charts |
 | `GET` | `/v1/news`, `/v1/news/{id}` | Ranked or chronological news, including rumor state |
 | `GET` | `/v1/digest` | Morning and close summaries for notifications |

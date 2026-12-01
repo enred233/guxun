@@ -47,7 +47,7 @@ flowchart LR
    curl http://127.0.0.1:8000/v1/health
    ```
 
-3. Install the [latest OSS APK](https://github.com/enred233/guxun/releases/latest), or build from source with `deploy/build-oss-apk.sh` / `deploy/build-oss-apk.ps1`. The v1.0.0 APK reports app version 0.12.6 and is sideload-signed for self-hosting, not a Play Store key.
+3. Install the [latest OSS APK](https://github.com/enred233/guxun/releases/latest), or build from source with `deploy/build-oss-apk.sh` / `deploy/build-oss-apk.ps1`. The v1.1.0 build reports Android version 1.1.0 (versionCode 22) and uses a debug signature for sideloading.
 
 4. On first launch, enter your server URL (for example `http://<LAN-hostname>:8000` on a LAN) and the same `API_TOKEN`, tap **测试连接**, then **保存并进入**. You can also tap **跳过，稍后配置** and finish setup later in **我的**, or try demo data if no server is reachable yet.
 

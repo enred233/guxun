@@ -21,7 +21,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Android build or verification failed' }
 ```
 
 - Debug APK 在 `android/app/build/outputs/apk/debug/app-debug.apk`。
-- 当前客户端版本为 0.12.6（versionCode 21），「我的 → 关于股讯」读取构建版本号。公开仓库的发行版使用 `deploy/build-oss-apk.ps1` 或 `deploy/build-oss-apk.sh` 构建，不内置服务器地址和令牌。
+- 当前客户端版本为 1.1.0（versionCode 22），「我的 → 关于股讯」读取构建版本号。公开仓库的发行版使用 `deploy/build-oss-apk.ps1` 或 `deploy/build-oss-apk.sh` 构建，不内置服务器地址和令牌。
 - Release 使用 `proguard-android-optimize.txt`，开启 R8 和资源缩减。Retrofit 和 kotlinx.serialization 沿用依赖自带的规则。
 - JVM 测试报告在 `android/app/build/reports/tests/testDebugUnitTest/index.html`。产品截图在 `android/screenshots/`。
 
@@ -55,7 +55,7 @@ apiToken=
 {"version":1,"items":[{"id":"00700.HK","symbol":"00700","market":"HK","name_zh":"腾讯控股"}]}
 ```
 
-连接服务器后，点「导入 JSON」，粘贴并选择「合并自选」。`market` 支持 `A`、`HK`、`US`，`id` 的代码和市场须与 `symbol`、`market` 一致。`name_zh` 和 `name_en` 可省略。应用向服务器核实新增标的的名称和可选资格，再一次写入本机列表并排队同步。导入结果显示本机新增、重复跳过和无效的数量。无效条目会跳过，文档格式或版本错误会终止导入。演示模式仅可导出当前演示列表。
+连接服务器后，点「导入 JSON」，粘贴并选择「合并自选」。`market` 支持 `A`、`HK`、`US`，`id` 的代码和市场须与 `symbol`、`market` 一致。`name_zh` 和 `name_en` 可省略。应用每批最多提交 200 个标的，由服务器核对名称和资格。旧版服务器会逐项添加，遇到限流时按服务器要求等待，从当前请求继续。每批或每项成功后即保存到本机。结果显示新增、重复跳过和无效的数量。无效条目会跳过，文档格式或版本错误会终止导入。演示模式仅可导出当前演示列表。
 
 ## 实现结构
 

@@ -47,7 +47,7 @@ flowchart LR
    curl http://127.0.0.1:8000/v1/health
    ```
 
-3. 安装 [最新的开源 APK](https://github.com/enred233/guxun/releases/latest)，或用 `deploy/build-oss-apk.sh` / `deploy/build-oss-apk.ps1` 自行编译。v1.0.0 发行附带的安装包版本号仍为 0.12.6，使用便于自行安装的调试签名，不是应用商店密钥。
+3. 安装 [最新的开源 APK](https://github.com/enred233/guxun/releases/latest)，或用 `deploy/build-oss-apk.sh` / `deploy/build-oss-apk.ps1` 自行编译。v1.1.0 构建的应用版本为 1.1.0（versionCode 22），使用便于自行安装的调试签名。
 
 4. 首次启动时，填写后端地址（例如局域网中的 `http://<局域网主机名>:8000`）和同样的 `API_TOKEN`，先点 **测试连接**，再点 **保存并进入**。也可以先点 **跳过，稍后配置**，之后在 **我的** 里补全；若暂时连不上服务器，还可以先体验演示数据。
 
