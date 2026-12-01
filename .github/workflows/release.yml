@@ -89,11 +89,25 @@ jobs:
           (cd dist && sha256sum "$apk") > "$scratch/expected"
           cmp "dist/$sums" "$scratch/expected"
 
-          # The authenticated release list includes drafts. A failed page aborts lookup.
+          # gh release view finds published releases and drafts by tag. A missing
+          # release yields an empty id; any other API failure aborts the job.
           lookup() {
-            gh api --paginate 'repos/{owner}/{repo}/releases?per_page=100' |
-              jq -sc --arg tag "$tag" '[.[][] | select(.tag_name == $tag) | .id] | unique |
-                if length > 1 then error("Multiple releases for tag") else .[0] // empty end'
+            local err rc out
+            err="$scratch/lookup.err"
+            set +e
+            out=$(gh release view "$tag" --json databaseId --jq '.databaseId' 2>"$err")
+            rc=$?
+            set -e
+            if [[ $rc -eq 0 && -n "$out" ]]; then
+              printf '%s' "$out"
+              return 0
+            fi
+            if grep -Eiq 'HTTP 404|not found|could not find|release not found' "$err"; then
+              return 0
+            fi
+            cat "$err" >&2
+            echo "Failed to look up release $tag" >&2
+            return "$rc"
           }
           id=$(lookup)
           if [[ -z "$id" ]]; then
