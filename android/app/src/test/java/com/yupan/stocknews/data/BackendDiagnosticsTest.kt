@@ -45,7 +45,7 @@ class BackendDiagnosticsTest {
             后端版本 · 1.7.4
             首选评分器 · openai
             当前评分器 · heuristic
-            配置模型 · lab/example-2.5:mini
+            配置模型 · 已设置
             已配置 AI 密钥 · 是
             已配置 AI 服务地址 · 否
             已配置访问令牌 · 是
@@ -71,7 +71,30 @@ class BackendDiagnosticsTest {
     @Test fun copiedSummaryDropsAddressesAndFreeTextEvenInDisplayFields() {
         for (value in listOf("https://private.example.test/v1", "host.example.test", "local:8000", "model\nAuthorization: fixture")) {
             val data = BackendDiagnostics(version = value, scorer = DiagnosticsScorer(value, value, value))
-            assertEquals("应用版本 · 2.0.1", ServerStatus(data).diagnosticSummary("2.0.1"))
+            val summary = requireNotNull(ServerStatus(data).diagnosticSummary("2.0.1"))
+            assertEquals("应用版本 · 2.0.1\n配置模型 · 已设置", summary)
+            assertFalse(summary.contains(value))
+        }
+    }
+
+    @Test fun copiedSummaryOmitsCredentialShapedModelsAndNonCanonicalVersions() {
+        val plantedModel = "sk-fixtureplaceholder"
+        val vendorModel = "openai/$plantedModel"
+        val plantedVersion = "1.2.0-203.0.113.10"
+        val data = BackendDiagnostics(
+            version = plantedVersion,
+            scorer = DiagnosticsScorer("openai", "heuristic", vendorModel, apiKeyConfigured = true),
+        )
+        val summary = requireNotNull(ServerStatus(data).diagnosticSummary("2.0.1"))
+        assertEquals("""
+            应用版本 · 2.0.1
+            首选评分器 · openai
+            当前评分器 · heuristic
+            配置模型 · 已设置
+            已配置 AI 密钥 · 是
+        """.trimIndent(), summary)
+        for (planted in listOf(plantedModel, vendorModel, plantedVersion, "203.0.113.10")) {
+            assertFalse(summary.contains(planted))
         }
     }
 

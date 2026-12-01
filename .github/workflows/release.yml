@@ -58,6 +58,22 @@ jobs:
           printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
           docker push "$IMAGE:${GITHUB_REF_NAME,,}"
           docker push "$IMAGE:latest"
+      - name: Make the package public
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Newly created GHCR packages are private by default. Documented installs use unauthenticated pulls.
+          for attempt in 1 2 3 4 5 6; do
+            if gh api --method POST /user/packages/container/guxun/visibility -f visibility=public; then
+              exit 0
+            fi
+            sleep 5
+          done
+          echo 'Could not set ghcr.io/enred233/guxun public automatically; the repository owner should change package visibility.' >&2
+          exit 1
 
   android:
     runs-on: ubuntu-latest

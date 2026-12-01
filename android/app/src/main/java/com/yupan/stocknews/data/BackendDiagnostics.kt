@@ -59,10 +59,8 @@ internal data class DiagnosticsStorage(
 
 internal data class ServerStatus(val diagnostics: BackendDiagnostics? = null, val legacyInfo: ServerInfo? = null)
 
-private val versionNumber = Regex("""v?\d+(?:\.\d+){0,2}(?:[-+][A-Za-z0-9-]+(?:\.\d+)*)?""")
+private val versionNumber = Regex("""v?\d+\.\d+\.\d+""")
 private val providers = setOf("heuristic", "openai", "kimi", "codex")
-// Model IDs may have a vendor prefix, version number or Ollama tag. Exclude URLs, hosts and free text.
-private val modelId = Regex("""(?:[A-Za-z0-9_-]+/)?[A-Za-z][A-Za-z0-9_-]*(?:\.\d[A-Za-z0-9_-]*)*(?::[A-Za-z0-9_-]*[A-Za-z][A-Za-z0-9_-]*)?""")
 
 internal fun ServerStatus.diagnosticSummary(appVersion: String): String? {
     val data = diagnostics
@@ -81,8 +79,7 @@ internal fun ServerStatus.diagnosticSummary(appVersion: String): String? {
             with(data.scorer) {
                 preferred?.takeIf(providers::contains)?.let { add("首选评分器 · $it") }
                 active?.takeIf(providers::contains)?.let { add("当前评分器 · $it") }
-                model?.takeIf { it.length <= 128 && !it.startsWith("sk-", ignoreCase = true) && modelId.matches(it) }
-                    ?.let { add("配置模型 · $it") }
+                model?.takeIf { it.isNotBlank() }?.let { add("配置模型 · 已设置") }
                 flag("已配置 AI 密钥", apiKeyConfigured)
                 flag("已配置 AI 服务地址", baseUrlConfigured)
             }
