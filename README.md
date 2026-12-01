@@ -92,6 +92,12 @@ Use direct HTTP(S) feed URLs without embedded credentials. Set all three `ENABLE
 
 An optional official `FINNHUB_API_KEY` can supplement US company news and quotes. Details are in [.env.example](.env.example) and [docs/BACKEND.md](docs/BACKEND.md).
 
+## Android settings
+
+Under **我的 → 服务器**, a live connection with a token shows the backend version, scorer, monthly AI usage, news source health and scoring backlog. Tap **刷新** to update. Older servers that return 404 show their basic connection information.
+
+Under **自选备份**, copy or share the current watchlist as version 1 JSON, or paste a backup to merge it into the live list. Existing IDs are skipped. Demo mode supports export. The format and import rules are in [docs/ANDROID.md](docs/ANDROID.md).
+
 ## Documentation
 
 - [docs/BACKEND.md](docs/BACKEND.md) — configuration, scheduling, APIs, and operations

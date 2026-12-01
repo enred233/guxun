@@ -1169,7 +1169,7 @@ components:
           type: integer
         ingest_intervals:
           type: object
-          description: fast（快讯）、regular（常规来源）、community（社区）的有效采集间隔秒数
+          description: 已启用采集组的间隔秒数，可包含 fast（快讯）、regular（常规来源）、community（社区）和 custom（自定义订阅）
           additionalProperties: {type: integer}
         scorer_counts_6h:
           type: object
@@ -1256,6 +1256,7 @@ components:
         - health
       properties:
         custom_rss_feeds:
+          description: 所有有效的自定义订阅及其稳定 ID，可用该 ID 禁用单个源。
           type: array
           items:
             type: object
@@ -1263,7 +1264,10 @@ components:
             properties:
               id: {type: string}
               name: {type: string}
-        enabled_news_sources: {type: array, items: {type: string}}
+        enabled_news_sources:
+          description: 当前启用的新闻源在 health 中使用的名称或 ID，含尚未采集的源。
+          type: array
+          items: {type: string}
         enable_cn_flash_feeds: {type: boolean}
         enable_global_rss_feeds: {type: boolean}
         enable_community_feeds: {type: boolean}

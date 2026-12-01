@@ -52,6 +52,7 @@ Always set `API_TOKEN` in `backend/.env` (or the root `.env` used by Docker) bef
 | `ENABLE_CN_FLASH_FEEDS` | `true` | 财联社, 东方财富, and 新浪 flash wires |
 | `ENABLE_GLOBAL_RSS_FEEDS` | `true` | Yahoo, Google News, CNBC, WSJ, Eastmoney, optional Finnhub |
 | `ENABLE_COMMUNITY_FEEDS` | `true` | V2EX, Hacker News, Elite Trader |
+| `CUSTOM_RSS_FEEDS` | empty | Custom RSS/Atom name and URL pairs or a JSON array. Runs on the regular interval, including when all three built-in groups are off. See [feed syntax](../docs/BACKEND.md#news-ingest). |
 | `DISABLED_NEWS_SOURCES` | empty | Comma-separated source IDs or display names to skip |
 | `DISABLED_QUOTE_PROVIDERS` | empty | Comma-separated quote providers to skip (`tencent`, `sina`, `yahoo`, `eastmoney`, `finnhub`) |
 | `FINNHUB_API_KEY` | empty | Optional official supplement for US company news and quotes |

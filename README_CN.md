@@ -92,6 +92,12 @@ CUSTOM_RSS_FEEDS='[{"name":"Markets","url":"https://example.org/atom"}]'
 
 可选的官方 `FINNHUB_API_KEY` 可用于补充美股公司新闻和行情。细节见 [.env.example](.env.example) 和 [docs/BACKEND.md](docs/BACKEND.md)。
 
+## Android 设置
+
+连接真实服务器并配置令牌后，在「我的 → 服务器」可手动刷新后端版本、评分器、本月 AI 费用、新闻源健康状态与待评分数。旧版后端返回 404 时，应用显示基础连接信息。
+
+「自选备份」可复制或分享当前列表，也可粘贴版本 1 的 JSON 合并到真实自选。已有 ID 会跳过。演示模式可导出演示列表。格式和合并规则见 [docs/ANDROID.md](docs/ANDROID.md)。
+
 ## 文档
 
 - [docs/BACKEND.md](docs/BACKEND.md) — 配置、调度、接口与运维
