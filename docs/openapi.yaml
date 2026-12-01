@@ -12,7 +12,7 @@ info:
     非正式来源必须 `is_rumor: true`，并提供 `credibility` 与来源链接。
     单用户。若服务端设置了 API_TOKEN，则除 /v1/health 和 CORS OPTIONS 预检外，所有请求需带
     请求头 `X-Api-Token: <token>`（或查询参数 `token=`），否则 401。
-    `/v1/server-info` 始终需要配置并提供有效的 API Token。
+    `/v1/server-info` 和 `/v1/diagnostics` 始终需要配置并提供有效的 API Token。
     每个客户端 IP 每 60 秒最多请求 120 次，超出返回 429；JSON 请求体最大 16 KiB，超出返回 413。
   license:
     name: Proprietary (private personal use)
@@ -313,6 +313,28 @@ paths:
                 $ref: "#/components/schemas/ServerInfo"
         "401":
           description: 需要有效的 API Token
+
+  /v1/diagnostics:
+    get:
+      tags: [meta]
+      summary: 自托管诊断（运行时间、评分器、数据源、存储）
+      operationId: getDiagnostics
+      security:
+        - ApiTokenHeader: []
+        - ApiTokenQuery: []
+      responses:
+        "200":
+          description: 诊断状态
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Diagnostics"
+        "401":
+          description: 需要配置并提供有效的 API Token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
 
   /v1/news:
     get:
@@ -1182,6 +1204,82 @@ components:
           type: string
           enum: [ok, degraded, down, cooling]
           description: 最近成功为 ok，曾成功但连续失败不足五次为 degraded，无成功记录或冷却到期等待恢复为 down，熔断期间为 cooling
+
+    Diagnostics:
+      type: object
+      required: [version, uptime_seconds, scorer, sources, storage, token_configured]
+      properties:
+        version: {type: string}
+        uptime_seconds: {type: integer, minimum: 0}
+        scorer: {$ref: "#/components/schemas/DiagnosticsScorer"}
+        sources: {$ref: "#/components/schemas/DiagnosticsSources"}
+        storage: {$ref: "#/components/schemas/DiagnosticsStorage"}
+        token_configured: {type: boolean}
+
+    DiagnosticsScorer:
+      type: object
+      required:
+        - preferred_provider
+        - active_provider
+        - model
+        - base_url_configured
+        - api_key_configured
+        - cooldown_remaining_seconds
+        - monthly_usage_usd
+        - monthly_budget_usd
+      properties:
+        preferred_provider: {type: string, description: 配置的首选评分器}
+        active_provider: {type: string, description: 当前可用的评分器}
+        model: {type: [string, "null"], description: 首选评分器的模型 ID，纯规则模式为空}
+        base_url_configured: {type: boolean, description: 是否配置非空的 OPENAI_BASE_URL}
+        api_key_configured: {type: boolean, description: 是否配置非空的 OPENAI_API_KEY}
+        cooldown_remaining_seconds: {type: integer, minimum: 0, description: 首选评分器冷却剩余秒数}
+        monthly_usage_usd:
+          type: [number, "null"]
+          minimum: 0
+          description: OpenAI 当月累计用量，账本不可用或首选评分器非 OpenAI 时为空
+        monthly_budget_usd:
+          type: [number, "null"]
+          minimum: 0
+          description: OpenAI 月度支出上限，0 表示禁用上限，首选评分器非 OpenAI 时为空
+
+    DiagnosticsSources:
+      type: object
+      required:
+        - enable_cn_flash_feeds
+        - enable_global_rss_feeds
+        - enable_community_feeds
+        - disabled_news_sources
+        - disabled_quote_providers
+        - health
+      properties:
+        enable_cn_flash_feeds: {type: boolean}
+        enable_global_rss_feeds: {type: boolean}
+        enable_community_feeds: {type: boolean}
+        disabled_news_sources: {type: array, items: {type: string}}
+        disabled_quote_providers: {type: array, items: {type: string}}
+        health:
+          type: object
+          additionalProperties: {$ref: "#/components/schemas/DiagnosticsSourceHealth"}
+
+    DiagnosticsSourceHealth:
+      type: object
+      required: [last_success_at, error_count, consecutive_failures, cooldown_until, status]
+      properties:
+        last_success_at: {type: [string, "null"], format: date-time}
+        error_count: {type: integer, minimum: 0, description: 累计失败次数}
+        consecutive_failures: {type: integer, minimum: 0, description: 最近连续失败次数}
+        cooldown_until: {type: [string, "null"], format: date-time}
+        status: {type: string, enum: [ok, degraded, down, cooling]}
+
+    DiagnosticsStorage:
+      type: object
+      required: [db_size_bytes, news_count, unscored_news_count, watchlist_count]
+      properties:
+        db_size_bytes: {type: integer, minimum: 0, description: SQLite 主文件大小（字节）}
+        news_count: {type: integer, minimum: 0, description: 已存储的新闻总数}
+        unscored_news_count: {type: integer, minimum: 0, description: 等待评分的有效新闻数}
+        watchlist_count: {type: integer, minimum: 0}
 
     NewsListResponse:
       type: object

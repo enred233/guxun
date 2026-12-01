@@ -16,9 +16,9 @@ A local virtualenv or the repository `Dockerfile` is enough to run it. The proce
 Set `API_TOKEN` to a long random value before the service is reachable from another device. With a token configured:
 
 - `/v1/health` and CORS preflight stay open
-- every other route, including `/v1/server-info`, requires the `X-Api-Token` header or a `token` query parameter
+- every other route requires the `X-Api-Token` header or a `token` query parameter
 
-An empty token is appropriate only for a trusted loopback experiment. `CORS_ORIGINS` is a comma-separated allow-list; leaving it empty disables browser cross-origin access, which is the right default for a mobile client.
+`/v1/server-info` and `/v1/diagnostics` always require a configured token. An empty token is appropriate only for a trusted loopback experiment. `CORS_ORIGINS` is a comma-separated allow-list. Leaving it empty disables browser cross-origin access.
 
 Do not publish the API as plain HTTP on the public internet. A private VPN (for example Tailscale) or HTTPS in front of the process is the supported way to reach it from a phone away from home. See [../SECURITY.md](../SECURITY.md).
 
@@ -82,18 +82,21 @@ The backend scores the newest incoming items first (24 per round; OpenAI batches
 
 ## HTTP API
 
-The authoritative list of routes, parameters, and schemas is [openapi.yaml](openapi.yaml). Interactive docs are at `/docs` on a running server; once `API_TOKEN` is set, that UI also requires the token. The routes the Android client relies on include:
+The authoritative list of routes, parameters, and schemas is [openapi.yaml](openapi.yaml). Interactive docs are at `/docs` on a running server. Once `API_TOKEN` is set, that UI also requires the token. Common routes include:
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | `GET` | `/v1/health` | Liveness |
 | `GET` | `/v1/server-info` | Version, scorer, ingest time, per-source health (token always required) |
+| `GET` | `/v1/diagnostics` | Operator view of uptime, scoring usage and cooldown, source configuration and health, and SQLite storage (token always required) |
 | `GET` | `/v1/market-status`, `/v1/market-overview` | Session flags and index snapshots |
 | `GET` | `/v1/instruments`, `/v1/instruments/{id}` | Searchable catalog |
 | `GET` / `POST` / `DELETE` | `/v1/watchlist` and `/v1/watchlist/items` | Personal watchlist |
 | `GET` | `/v1/quotes`, `/v1/watchlist/quotes`, `/v1/quotes/sparklines`, `/v1/quotes/{id}/history` | Prices and charts |
 | `GET` | `/v1/news`, `/v1/news/{id}` | Ranked or chronological news, including rumor state |
 | `GET` | `/v1/digest` | Morning and close summaries for notifications |
+
+Diagnostics reports whether the API token, OpenAI key, and custom OpenAI base URL are configured. The scorer model is for the preferred provider, which may be cooling down while a fallback provider is active. Monthly spend and budget are in USD for the OpenAI configuration. A `null` spend means the ledger is unavailable or the server uses another scorer. Storage includes the primary SQLite file size and the number of valid news rows waiting for scoring.
 
 `GET /v1/news?sort=impact` uses a short-lived, versioned cursor so a client that pages through the current ranking does not skip or repeat items when scores are updated mid-session. Time order and catalog listing keep a simple integer cursor. An expired or mismatched cursor returns HTTP 400 with `invalid_cursor`; the client should request the first page again.
 

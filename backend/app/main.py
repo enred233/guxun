@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import logging
+import os
 import socket
 from contextlib import asynccontextmanager
 from datetime import timedelta
+from math import isfinite
 from pathlib import Path
+from time import monotonic
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -15,6 +18,8 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import AwareDatetime
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from stocknews_scoring import openai_api, openai_usage
+from stocknews_scoring.llm_cli import CODEX_MODEL, KIMI_MODEL
 
 from . import __version__
 from .cn_access import mainland_access, seed_proxy_etfs
@@ -34,7 +39,8 @@ from .pipeline import BackendScheduler, IngestionService
 from .quotes import QuoteService
 from .schemas import (
     AddWatchlistItemRequest, HealthResponse, InstrumentDetail, InstrumentListResponse, MarketOverviewResponse,
-    Digest, MarketMood, MarketStatusResponse, NewsItem, NewsListResponse, PriceHistory, QuoteListResponse, ServerInfo,
+    Diagnostics, Digest, Error, MarketMood, MarketStatusResponse, NewsItem, NewsListResponse, PriceHistory,
+    QuoteListResponse, ServerInfo,
     SignalStats, SparklineListResponse, WatchlistItem, WatchlistResponse,
 )
 from .security import RateLimitMiddleware, RequestSizeLimitMiddleware, TokenAuthenticationMiddleware
@@ -89,6 +95,7 @@ def create_app(
     db: Database | None = None,
     enable_background: bool = True,
 ) -> FastAPI:
+    started_at = monotonic()
     settings = settings or get_settings()
     database = db or Database(settings.db_path)
     records = TrackRecords(database)
@@ -107,6 +114,8 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        nonlocal started_at
+        started_at = monotonic()
         load_seed(database)
         seed_proxy_etfs(database)
         seed_watchlist(database)
@@ -301,6 +310,49 @@ def create_app(
             "translation_queue_length": news_store.translation_count(),
             "sources": database.source_health(configured), "last_ingest_at": database.get_meta("last_ingest_at"),
             "news_count_24h": news_store.count_24h(),
+        }
+
+    @app.get("/v1/diagnostics", response_model=Diagnostics, tags=["meta"], responses={401: {"model": Error}})
+    def diagnostics() -> dict:
+        active, cooldown = ingestion.scorer_status()
+        model = {"codex": CODEX_MODEL, "kimi": KIMI_MODEL}.get(settings.scorer)
+        monthly_usage = monthly_budget = None
+        if settings.scorer == "openai":
+            model = openai_api.openai_model()
+            budget = openai_usage.monthly_budget_usd()
+            monthly_budget = budget if isfinite(budget) else None
+            try:
+                spend = openai_usage.month_spend_usd()
+            except (openai_usage.BudgetExceeded, AttributeError, TypeError, ValueError):
+                # The ledger may be unreadable or contain malformed records.
+                pass
+            else:
+                if isfinite(spend) and spend >= 0:
+                    monthly_usage = spend
+
+        return {
+            "version": __version__,
+            "uptime_seconds": int(monotonic() - started_at),
+            "token_configured": bool(settings.api_token),
+            "scorer": {
+                "preferred_provider": settings.scorer,
+                "active_provider": active,
+                "model": model,
+                "base_url_configured": bool(os.getenv("OPENAI_BASE_URL", "").strip()),
+                "api_key_configured": bool(os.getenv("OPENAI_API_KEY", "").strip()),
+                "cooldown_remaining_seconds": cooldown,
+                "monthly_usage_usd": monthly_usage,
+                "monthly_budget_usd": monthly_budget,
+            },
+            "sources": {
+                "enable_cn_flash_feeds": settings.enable_cn_flash_feeds,
+                "enable_global_rss_feeds": settings.enable_global_rss_feeds,
+                "enable_community_feeds": settings.enable_community_feeds,
+                "disabled_news_sources": sorted(settings.disabled_news_sources),
+                "disabled_quote_providers": sorted(settings.disabled_quote_providers),
+                "health": database.source_health(),
+            },
+            "storage": database.storage_stats(),
         }
 
     @app.get("/v1/news", response_model=NewsListResponse, tags=["news"],

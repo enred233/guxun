@@ -146,7 +146,10 @@ def test_empty_database_loads_seed_and_openapi_has_all_paths(tmp_path: Path) -> 
             "/v1/health", "/v1/market-status", "/v1/market-overview", "/v1/instruments", "/v1/instruments/{instrument_id}",
             "/v1/watchlist", "/v1/watchlist/items", "/v1/watchlist/items/{instrument_id}",
             "/v1/watchlist/quotes", "/v1/quotes", "/v1/quotes/sparklines", "/v1/quotes/{instrument_id}/history",
-            "/v1/server-info", "/v1/news", "/v1/news/{news_id}",
+            "/v1/server-info", "/v1/diagnostics", "/v1/news", "/v1/news/{news_id}",
             "/v1/market-mood", "/v1/signal-stats", "/v1/news/alerts", "/v1/digest",
         }
         assert schema["info"]["version"] == "0.2.0"
+        diagnostics = schema["paths"]["/v1/diagnostics"]["get"]["responses"]
+        assert diagnostics["200"]["content"]["application/json"]["schema"] == {"$ref": "#/components/schemas/Diagnostics"}
+        assert diagnostics["401"]["content"]["application/json"]["schema"] == {"$ref": "#/components/schemas/Error"}

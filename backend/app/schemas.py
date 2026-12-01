@@ -266,6 +266,50 @@ class ServerInfo(BaseModel):
     news_count_24h: int
 
 
+class DiagnosticsScorer(BaseModel):
+    preferred_provider: str
+    active_provider: str
+    model: str | None
+    base_url_configured: bool
+    api_key_configured: bool
+    cooldown_remaining_seconds: int = Field(ge=0)
+    monthly_usage_usd: float | None = Field(ge=0)
+    monthly_budget_usd: float | None = Field(ge=0)
+
+
+class DiagnosticsSourceHealth(BaseModel):
+    last_success_at: str | None = Field(json_schema_extra={"format": "date-time"})
+    error_count: int = Field(ge=0)
+    consecutive_failures: int = Field(ge=0)
+    cooldown_until: AwareDatetime | None
+    status: Literal["ok", "degraded", "down", "cooling"]
+
+
+class DiagnosticsSources(BaseModel):
+    enable_cn_flash_feeds: bool
+    enable_global_rss_feeds: bool
+    enable_community_feeds: bool
+    disabled_news_sources: list[str]
+    disabled_quote_providers: list[str]
+    health: dict[str, DiagnosticsSourceHealth]
+
+
+class DiagnosticsStorage(BaseModel):
+    db_size_bytes: int = Field(ge=0)
+    news_count: int = Field(ge=0)
+    unscored_news_count: int = Field(ge=0)
+    watchlist_count: int = Field(ge=0)
+
+
+class Diagnostics(BaseModel):
+    version: str
+    uptime_seconds: int = Field(ge=0)
+    scorer: DiagnosticsScorer
+    sources: DiagnosticsSources
+    storage: DiagnosticsStorage
+    token_configured: bool
+
+
 class HealthResponse(BaseModel):
     status: Literal["ok"] = "ok"
     time: str | None = None

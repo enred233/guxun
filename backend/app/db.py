@@ -580,6 +580,18 @@ class Database:
         with self.connect() as conn:
             return int(conn.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0])
 
+    def storage_stats(self) -> dict[str, int]:
+        with self.connect() as conn:
+            counts = conn.execute("""SELECT
+                (SELECT COUNT(*) FROM news) AS news_count,
+                (SELECT COUNT(*) FROM news WHERE scored_at IS NULL AND COALESCE(row_valid,1)=1) AS unscored_news_count,
+                (SELECT COUNT(*) FROM watchlist) AS watchlist_count""").fetchone()
+        try:
+            size = self.path.stat().st_size
+        except FileNotFoundError:
+            size = 0
+        return {"db_size_bytes": size, **dict(counts)}
+
     @staticmethod
     def instrument_dict(row: sqlite3.Row | dict[str, Any]) -> dict[str, Any]:
         result = dict(row)
