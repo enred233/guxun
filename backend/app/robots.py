@@ -2,18 +2,40 @@
 import re
 from dataclasses import dataclass
 from string import ascii_letters, digits
-from urllib.parse import quote, urlsplit
+from urllib.parse import urlsplit
 
 _ESCAPE = re.compile(r"%([0-9a-fA-F]{2})")
 _UNRESERVED = frozenset(ascii_letters + digits + "-._~")
 
 
-def _normalize(path: str) -> str:
+def _decode_unreserved(value: str) -> str:
     def octet(match: re.Match[str]) -> str:
         char = chr(int(match[1], 16))
         return char if char in _UNRESERVED else match[0].upper()
 
-    return _ESCAPE.sub(octet, quote(path, safe="/?:@!$&'()*+,;=[]%"))
+    return _ESCAPE.sub(octet, value)
+
+
+def _encode_reserved(value: str, keep: str) -> str:
+    allowed = _UNRESERVED | frozenset(keep)
+    encoded: list[str] = []
+    for char in value:
+        if char in allowed:
+            encoded.append(char)
+        else:
+            encoded.extend(f"%{byte:02X}" for byte in char.encode("utf-8"))
+    return "".join(encoded)
+
+
+def _normalize(path: str) -> str:
+    decoded = _decode_unreserved(path)
+    path_part, separator, query = decoded.partition("?")
+    # Keep path slashes and robots wildcards literal; encode remaining reserved octets,
+    # including ":" and "/" inside the query so both Figure 4 forms compare equal.
+    normalized = _encode_reserved(path_part, "/*%")
+    if separator:
+        normalized += "?" + _encode_reserved(query, "&=*%")
+    return normalized
 
 
 def _matches(pattern: str, target: str) -> bool:
@@ -50,7 +72,7 @@ class RobotsRules:
         groups: dict[str, list[tuple[str, bool]]] = {}
         agents: set[str] = set()
         saw_rule = False
-        for line in text.removeprefix("\ufeff").splitlines():
+        for line in text.removeprefix("﻿").splitlines():
             field, separator, value = line.partition("#")[0].partition(":")
             if not separator:
                 continue
@@ -65,7 +87,7 @@ class RobotsRules:
                     groups.setdefault(agent, [])
             elif field in {"allow", "disallow"}:
                 saw_rule = True
-                if agents and value.startswith("/"):
+                if agents and value and (value.startswith("/") or value.startswith("*")):
                     pattern = _normalize(value.removesuffix("$").replace("$", "%24"))
                     rule = (pattern + ("$" if value.endswith("$") else ""), field == "allow")
                     for agent in agents:
