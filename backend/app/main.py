@@ -41,7 +41,7 @@ from .schemas import (
     AddWatchlistItemRequest, HealthResponse, InstrumentDetail, InstrumentListResponse, MarketOverviewResponse,
     Diagnostics, Digest, Error, MarketMood, MarketStatusResponse, NewsItem, NewsListResponse, PriceHistory,
     QuoteListResponse, ServerInfo,
-    SignalStats, SparklineListResponse, WatchlistItem, WatchlistResponse,
+    SignalStats, SparklineListResponse, WatchlistImportRequest, WatchlistImportResponse, WatchlistItem, WatchlistResponse,
 )
 from .security import RateLimitMiddleware, RequestSizeLimitMiddleware, TokenAuthenticationMiddleware
 from .signal_stats import TrackRecords, signal_stats
@@ -159,6 +159,10 @@ def create_app(
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
+        if request.url.path.endswith("/v1/watchlist/import") and any(
+            e["type"] == "too_long" and e["loc"] == ("body", "items") for e in exc.errors()
+        ):
+            return JSONResponse(status_code=422, content={"error": "watchlist_import_too_large", "message": "每批最多导入 200 个标的"})
         return JSONResponse(status_code=422, content={"error": "validation_error", "message": "请求参数不符合接口要求"})
 
     @app.exception_handler(Exception)
@@ -222,20 +226,19 @@ def create_app(
 
     @app.post("/v1/watchlist/items", response_model=WatchlistItem, status_code=201, tags=["watchlist"])
     def add_watchlist_item(body: AddWatchlistItemRequest) -> dict:
-        from fastapi import HTTPException
-        instrument_id = body.instrument_id.upper()
-        item = database.get_instrument(instrument_id)
-        if not item:
-            if instrument_id.endswith(".HK"):
-                raise HTTPException(status_code=422, detail={"error": "not_stock_connect", "message": "该港股不在港股通范围内"})
-            raise HTTPException(status_code=404, detail={"error": "not_found", "message": "标的不存在"})
-        if item["market"] == "HK" and not item.get("hk_stock_connect"):
-            raise HTTPException(status_code=422, detail={"error": "not_stock_connect", "message": "该港股不在港股通范围内"})
-        if not item["tradable_for_mainland"]:
-            raise HTTPException(status_code=422, detail={"error": "not_tradable", "message": "该标的不可加入自选"})
-        if not database.add_watchlist(instrument_id):
-            raise HTTPException(status_code=409, detail={"error": "already_exists", "message": "已在自选中"})
-        return next(row for row in database.list_watchlist() if row["instrument_id"] == instrument_id)
+        result = database.import_watchlist([body.instrument_id])
+        if result["invalid"]:
+            reason = result["invalid"][0]["error"]
+            messages = {"not_found": "标的不存在", "not_stock_connect": "该港股不在港股通范围内", "not_tradable": "该标的不可加入自选"}
+            raise HTTPException(404 if reason == "not_found" else 422, {"error": reason, "message": messages[reason]})
+        if not result["added"]:
+            raise HTTPException(409, {"error": "already_exists", "message": "已在自选中"})
+        return result["items"][0]
+
+    @app.post("/v1/watchlist/import", response_model=WatchlistImportResponse, tags=["watchlist"],
+              responses={401: {"model": Error}, 422: {"model": Error}})
+    def import_watchlist(body: WatchlistImportRequest) -> dict:
+        return database.import_watchlist([entry.instrument_id for entry in body.items])
 
     @app.delete("/v1/watchlist/items/{instrument_id}", status_code=204, tags=["watchlist"])
     def remove_watchlist_item(instrument_id: str) -> Response:

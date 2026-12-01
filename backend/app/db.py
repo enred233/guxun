@@ -722,6 +722,45 @@ class Database:
                 for row in rows
             ]
 
+    def import_watchlist(self, instrument_ids: list[str]) -> dict[str, Any]:
+        ids = [value.upper() for value in instrument_ids]
+        items, invalid = [], []
+        added = skipped = 0
+        with self.connect() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            catalog = {row["id"]: row for row in conn.execute("""
+                SELECT i.*, w.added_at FROM instruments i LEFT JOIN watchlist w ON w.instrument_id=i.id
+                WHERE i.id IN (SELECT value FROM json_each(?))""", (json.dumps(ids),))}
+            accepted = set()
+            now = isoformat(utc_now())
+            for instrument_id in ids:
+                row = catalog.get(instrument_id)
+                if row is None:
+                    reason = "not_stock_connect" if instrument_id.endswith(".HK") else "not_found"
+                elif row["market"] == "HK" and not row["hk_stock_connect"]:
+                    reason = "not_stock_connect"
+                elif not row["tradable_for_mainland"]:
+                    reason = "not_tradable"
+                else:
+                    reason = None
+                if reason:
+                    invalid.append({"instrument_id": instrument_id, "error": reason})
+                    continue
+                if instrument_id in accepted:
+                    skipped += 1
+                    continue
+                accepted.add(instrument_id)
+                instrument = self.instrument_dict(row)
+                added_at = instrument.pop("added_at")
+                if added_at is None:
+                    added_at = now
+                    conn.execute("INSERT INTO watchlist(instrument_id,added_at) VALUES(?,?)", (instrument_id, now))
+                    added += 1
+                else:
+                    skipped += 1
+                items.append({"instrument_id": instrument_id, "added_at": added_at, "instrument": instrument})
+        return {"added": added, "skipped": skipped, "invalid": invalid, "items": items}
+
     def add_watchlist(self, instrument_id: str) -> bool:
         with self.connect() as conn:
             cursor = conn.execute(

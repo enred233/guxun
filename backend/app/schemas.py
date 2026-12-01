@@ -62,6 +62,24 @@ class WatchlistResponse(BaseModel):
     items: list[WatchlistItem]
 
 
+class WatchlistImportEntry(BaseModel):
+    instrument_id: str
+
+
+class WatchlistImportRequest(BaseModel):
+    items: list[WatchlistImportEntry] = Field(max_length=200)
+
+
+class InvalidWatchlistEntry(WatchlistImportEntry):
+    error: Literal["not_found", "not_stock_connect", "not_tradable"]
+
+
+class WatchlistImportResponse(WatchlistResponse):
+    added: int
+    skipped: int
+    invalid: list[InvalidWatchlistEntry]
+
+
 class Quote(BaseModel):
     instrument_id: str
     last: float | None = None
