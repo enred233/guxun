@@ -49,7 +49,7 @@ flowchart LR
 
 3. Install the [latest OSS APK](https://github.com/enred233/guxun/releases/latest), or build from source with `deploy/build-oss-apk.sh` / `deploy/build-oss-apk.ps1`. The v1.0.0 APK reports app version 0.12.6 and is sideload-signed for self-hosting, not a Play Store key.
 
-4. On first launch, enter your server URL (for example `http://192.168.1.20:8000` on a LAN) and the same `API_TOKEN`, tap **测试连接**, then **保存并进入**. You can also tap **跳过，稍后配置** and finish setup later in **我的**, or try demo data if no server is reachable yet.
+4. On first launch, enter your server URL (for example `http://<LAN-hostname>:8000` on a LAN) and the same `API_TOKEN`, tap **测试连接**, then **保存并进入**. You can also tap **跳过，稍后配置** and finish setup later in **我的**, or try demo data if no server is reachable yet.
 
 A bare-metal install, systemd unit, and more Android build notes are in [deploy/README.md](deploy/README.md) and [docs/](docs/).
 
@@ -79,6 +79,16 @@ ENABLE_COMMUNITY_FEEDS=true
 DISABLED_NEWS_SOURCES=
 DISABLED_QUOTE_PROVIDERS=
 ```
+
+Set `CUSTOM_RSS_FEEDS` using either syntax. The short form separates entries with commas. Use JSON when a name or URL contains a comma.
+
+```env
+CUSTOM_RSS_FEEDS=Desk|https://example.org/rss,Markets|https://example.org/atom
+# or
+CUSTOM_RSS_FEEDS='[{"name":"Markets","url":"https://example.org/atom"}]'
+```
+
+Use direct HTTP(S) feed URLs without embedded credentials. Set all three `ENABLE_*_FEEDS` flags above to `false` to collect only custom news on `INGEST_INTERVAL_SEC`. `DISABLED_NEWS_SOURCES` accepts either a display name or the stable `custom_rss:` ID from diagnostics.
 
 An optional official `FINNHUB_API_KEY` can supplement US company news and quotes. Details are in [.env.example](.env.example) and [docs/BACKEND.md](docs/BACKEND.md).
 

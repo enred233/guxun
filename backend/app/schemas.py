@@ -285,7 +285,14 @@ class DiagnosticsSourceHealth(BaseModel):
     status: Literal["ok", "degraded", "down", "cooling"]
 
 
+class DiagnosticsCustomFeed(BaseModel):
+    id: str
+    name: str
+
+
 class DiagnosticsSources(BaseModel):
+    custom_rss_feeds: list[DiagnosticsCustomFeed]
+    enabled_news_sources: list[str]
     enable_cn_flash_feeds: bool
     enable_global_rss_feeds: bool
     enable_community_feeds: bool

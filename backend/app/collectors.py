@@ -15,12 +15,12 @@ import feedparser
 import httpx
 from stocknews_scoring import RawNews
 
-from .config import Settings, get_settings
+from .config import CustomFeed, Settings, get_settings
 from .db import Database
 from .eastmoney import EastmoneyCircuitOpen, EastmoneyClient, akshare_spacing, eastmoney_client
 from .flash_feeds import FLASH_URLS, flash_rows
 from .flash_pool import FlashPool
-from .public_feeds import COLLECTION_TIMEOUT, PUBLIC_FEEDS, USER_AGENT, collect_public_feed, public_cooldown
+from .public_feeds import COLLECTION_TIMEOUT, PUBLIC_FEEDS, USER_AGENT, collect_public_feed, download_feed, public_cooldown
 from .timeutil import utc_now
 
 logger = logging.getLogger(__name__)
@@ -51,6 +51,7 @@ NEWS_SOURCE_IDS = {
 }
 RUMOR_QUERIES = ['"据知情人士" 股价', '"reportedly" "in talks" stock', '"people familiar with the matter" shares']
 _executor = ThreadPoolExecutor(max_workers=10, thread_name_prefix="news-source")
+_custom_executor = ThreadPoolExecutor(max_workers=4, thread_name_prefix="custom-rss")
 _flash_pool = FlashPool()
 _public_executor = ThreadPoolExecutor(max_workers=len(PUBLIC_FEEDS), thread_name_prefix="public-news-source")
 _flash_clients = {name: eastmoney_client if name == "东方财富全球快讯" else EastmoneyClient(spacing=akshare_spacing)
@@ -220,6 +221,12 @@ def _finnhub(symbol: str, api_key: str) -> list[RawNews]:
     return items
 
 
+def _collect_custom_feed(feed: CustomFeed) -> list[RawNews]:
+    response = download_feed(feed.url)
+    response.raise_for_status()
+    return parse_rss(response.content, feed.name)
+
+
 def _regular_tasks(watchlist: list[dict[str, Any]], finnhub_api_key: str) -> dict[str, Callable]:
     tasks: dict[str, Callable[[], list[RawNews]]] = {}
 
@@ -293,7 +300,9 @@ def configured_news_sources(
         sources.update(_regular_tasks(watchlist, finnhub_api_key))
     if "community" in groups:
         sources.update(feed.name for feed in PUBLIC_FEEDS)
-    return {name for name in sources if _source_enabled(settings, name)}
+    enabled = {name for name in sources if _source_enabled(settings, name)}
+    enabled.update(feed.source_id for feed in settings.enabled_custom_feeds)
+    return enabled
 
 
 def collect_news(
@@ -327,6 +336,10 @@ def collect_news(
         if "regular" in groups:
             futures.update({name: _executor.submit(call) for name, call in _regular_tasks(watchlist, finnhub_api_key).items()
                             if admit(name)})
+        if "custom" in groups:
+            for feed in settings.enabled_custom_feeds:
+                if db is None or db.begin_source_attempt(feed.source_id):
+                    futures[feed.source_id] = _custom_executor.submit(_collect_custom_feed, feed)
         public_deadline = monotonic() + COLLECTION_TIMEOUT
         public_futures = {feed.name: _public_executor.submit(collect_public_feed, feed) for feed in PUBLIC_FEEDS
                           if "community" in groups and admit(feed.name)}

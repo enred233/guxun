@@ -179,7 +179,7 @@ def normalize_entries(feed: PublicFeed, entries: list[FeedEntry], now: datetime)
     return list(items.values()), filtered, expired
 
 
-def _download(url: str, params: dict[str, str] | None = None) -> httpx.Response:
+def download_feed(url: str, params: dict[str, str] | None = None) -> httpx.Response:
     # Each request has a fresh cookie jar. A login challenge or redirect is a source failure.
     deadline = monotonic() + REQUEST_TIMEOUT
     with httpx.stream("GET", url, params=params, headers={"User-Agent": USER_AGENT}, timeout=REQUEST_TIMEOUT) as response:
@@ -201,7 +201,7 @@ def _download(url: str, params: dict[str, str] | None = None) -> httpx.Response:
 def _robots_allow(feed: PublicFeed, state: _FeedState) -> bool:
     if state.robots is None or monotonic() >= state.robots_until:
         origin = urlsplit(feed.url)
-        response = _download(f"{origin.scheme}://{origin.netloc}/robots.txt")
+        response = download_feed(f"{origin.scheme}://{origin.netloc}/robots.txt")
         robots = RobotFileParser()
         if response.status_code in (404, 410):
             robots.parse([])
@@ -244,7 +244,7 @@ def collect_public_feed(feed: PublicFeed) -> list[RawNews] | None:
             raise PermissionError("robots.txt disallows feed")
         entries = []
         for params in feed.params:
-            response = _download(feed.url, params)
+            response = download_feed(feed.url, params)
             response.raise_for_status()
             entries.extend(feed.parse(response))
         items, filtered, expired = normalize_entries(feed, entries, utc_now())

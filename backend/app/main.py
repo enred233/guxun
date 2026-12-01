@@ -348,6 +348,8 @@ def create_app(
                 "enable_cn_flash_feeds": settings.enable_cn_flash_feeds,
                 "enable_global_rss_feeds": settings.enable_global_rss_feeds,
                 "enable_community_feeds": settings.enable_community_feeds,
+                "custom_rss_feeds": [{"id": feed.source_id, "name": feed.name} for feed in settings.custom_rss_feeds],
+                "enabled_news_sources": sorted(configured_news_sources(database.list_watchlist(), settings.finnhub_api_key, settings=settings)),
                 "disabled_news_sources": sorted(settings.disabled_news_sources),
                 "disabled_quote_providers": sorted(settings.disabled_quote_providers),
                 "health": database.source_health(),

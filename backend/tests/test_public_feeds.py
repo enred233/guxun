@@ -105,7 +105,7 @@ def test_gzip_response_is_decoded_only_once(monkeypatch):
                              request=httpx.Request(method, url))
 
     monkeypatch.setattr(public_feeds.httpx, "stream", stream)
-    assert public_feeds._download("https://example.com/robots.txt").content == body
+    assert public_feeds.download_feed("https://example.com/robots.txt").content == body
 
 
 def test_source_polling_cooldown_honors_retry_after(monkeypatch):
@@ -121,7 +121,7 @@ def test_source_polling_cooldown_honors_retry_after(monkeypatch):
             return httpx.Response(429, headers={"Retry-After": "3600"}, request=httpx.Request("GET", url))
         return recorded_response(V2EX)
 
-    monkeypatch.setattr(public_feeds, "_download", download)
+    monkeypatch.setattr(public_feeds, "download_feed", download)
     with pytest.raises(httpx.HTTPStatusError):
         public_feeds.collect_public_feed(V2EX)
     tick[0] += public_feeds.POLL_INTERVAL
@@ -154,7 +154,7 @@ def test_independent_feed_failure_and_health_use_real_pipeline(db, tmp_path, mon
         assert url != ELITE_TRADER.url
         return recorded_response(urls[url])
 
-    monkeypatch.setattr(public_feeds, "_download", download)
+    monkeypatch.setattr(public_feeds, "download_feed", download)
     settings = settings_for(tmp_path, token="fixture-token")
     app = create_app(settings, db=db, enable_background=False)
     headers = {"X-Api-Token": settings.api_token}

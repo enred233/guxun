@@ -91,6 +91,8 @@ def test_diagnostics_reports_runtime_status_and_redacts_secrets(
         "monthly_usage_usd": 1.25, "monthly_budget_usd": 12.5,
     }
     sources = data["sources"]
+    assert "CNBC Technology" in sources.pop("enabled_news_sources")
+    assert sources.pop("custom_rss_feeds") == []
     health = sources.pop("health")["fixture_feed"]
     assert sources == {
         "enable_cn_flash_feeds": False, "enable_global_rss_feeds": True, "enable_community_feeds": False,
@@ -128,6 +130,8 @@ def test_diagnostics_heuristic_mode_has_no_llm_usage(
         "api_key_configured": False, "base_url_configured": False, "cooldown_remaining_seconds": 0,
         "monthly_usage_usd": None, "monthly_budget_usd": None,
     }
+    assert "财联社电报" in data["sources"].pop("enabled_news_sources")
+    assert data["sources"].pop("custom_rss_feeds") == []
     assert data["sources"] == {
         "enable_cn_flash_feeds": True, "enable_global_rss_feeds": False, "enable_community_feeds": True,
         "disabled_news_sources": [], "disabled_quote_providers": [], "health": {},

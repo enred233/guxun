@@ -1246,6 +1246,8 @@ components:
     DiagnosticsSources:
       type: object
       required:
+        - custom_rss_feeds
+        - enabled_news_sources
         - enable_cn_flash_feeds
         - enable_global_rss_feeds
         - enable_community_feeds
@@ -1253,6 +1255,15 @@ components:
         - disabled_quote_providers
         - health
       properties:
+        custom_rss_feeds:
+          type: array
+          items:
+            type: object
+            required: [id, name]
+            properties:
+              id: {type: string}
+              name: {type: string}
+        enabled_news_sources: {type: array, items: {type: string}}
         enable_cn_flash_feeds: {type: boolean}
         enable_global_rss_feeds: {type: boolean}
         enable_community_feeds: {type: boolean}
