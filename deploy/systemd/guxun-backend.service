@@ -1,0 +1,20 @@
+[Unit]
+Description=GuXun backend
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User=guxun
+Group=guxun
+WorkingDirectory=/opt/guxun/backend
+Environment=OPENAI_USAGE_LOG=/opt/guxun/backend/data/openai-usage.jsonl
+EnvironmentFile=/opt/guxun/backend/.env
+ExecStart=/opt/guxun/backend/.venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000
+Restart=on-failure
+RestartSec=5s
+UMask=0077
+NoNewPrivileges=true
+
+[Install]
+WantedBy=multi-user.target

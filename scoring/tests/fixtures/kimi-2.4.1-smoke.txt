@@ -1,0 +1,103 @@
+• <<<JSON
+  [
+    {
+      "id": "sample-earnings-cn",
+      "title_zh": "贵州茅台发布业绩预告，预计年度净利润同比预增18%",
+      "instruments": [
+        {
+          "instrument_id": "600519.SH",
+          "relevance": 1
+        }
+      ],
+      "signal": "利好",
+      "reason": "年度净利润预计增长18%，盈利能力改善",
+      "analysis": "较高的利润增速有助于增强市场对公司业绩的信心。后续需关注年度报告中的实际利润、收入结构及增速能否持续。目前数据仍为预告，最终结果可能存在差异。",
+      "is_rumor": false,
+      "credibility": null,
+      "sentiment": 0.78,
+      "sentiment_strength": 0.88,
+      "novelty": 0.85,
+      "event_type": "earnings"
+    },
+    {
+      "id": "sample-guidance-en",
+      "title_zh": "英伟达利润超预期并上调业绩指引",
+      "instruments": [
+        {
+          "instrument_id": "NVDA.US",
+          "relevance": 1
+        }
+      ],
+      "signal": "利好",
+      "reason": "盈利超预期且上调收入展望，芯片需求强劲",
+      "analysis": "季度盈利超过预期，同时管理层因数据中心芯片需求上调收入展望，释放积极信号。后续需关注实际收入兑现情况及数据中心需求的持续性。高增长预期也可能提高后续业绩不及预期的风险。",
+      "is_rumor": false,
+      "credibility": null,
+      "sentiment": 0.88,
+      "sentiment_strength": 0.92,
+      "novelty": 0.88,
+      "event_type": "earnings"
+    },
+    {
+      "id": "sample-rumor-cn",
+      "title_zh": "据知情人士称腾讯一名前任CEO或将回归",
+      "instruments": [
+        {
+          "instrument_id": "00700.HK",
+          "relevance": 0.85
+        }
+      ],
+      "signal": "观望",
+      "reason": "传闻涉及高层变动，但尚未获公司证实",
+      "analysis": "据称前任CEO可能回归，若属实可能影响公司管理安排与战略预期。后续需关注公司公告及更多独立报道。目前消息源自匿名人士，人物身份和回归可能性均不明确。",
+      "is_rumor": true,
+      "credibility": 40,
+      "sentiment": 0.05,
+      "sentiment_strength": 0.2,
+      "novelty": 0.72,
+      "event_type": "rumor"
+    },
+    {
+      "id": "sample-recycled-en",
+      "title_zh": "苹果因设备销售放缓计划裁员",
+      "instruments": [
+        {
+          "instrument_id": "AAPL.US",
+          "relevance": 1
+        }
+      ],
+      "signal": "利空",
+      "reason": "设备销售走弱并确认裁员，但属于既有计划",
+      "analysis": "设备销售放缓及硬件部门裁员反映相关业务承压。后续需关注销售趋势、裁员范围和成本控制效果。该公告重复此前披露的计划，新增信息有限，额外影响可能较弱。",
+      "is_rumor": false,
+      "credibility": null,
+      "sentiment": -0.48,
+      "sentiment_strength": 0.72,
+      "novelty": 0.12,
+      "event_type": "management"
+    },
+    {
+      "id": "sample-macro-cn",
+      "title_zh": "央行宣布全面降准0.5个百分点",
+      "instruments": [
+        {
+          "instrument_id": "600519.SH",
+          "relevance": 0.35
+        },
+        {
+          "instrument_id": "00700.HK",
+          "relevance": 0.3
+        }
+      ],
+      "signal": "利好",
+      "reason": "降准释放长期流动性，改善市场整体预期",
+      "analysis": "全面降准将释放银行体系长期流动性，有助于改善融资环境和市场风险偏好。后续需关注资金是否有效进入实体经济及配套政策。对具体公司的影响较为间接，实际效果仍取决于需求与信贷传导。",
+      "is_rumor": false,
+      "credibility": null,
+      "sentiment": 0.62,
+      "sentiment_strength": 0.82,
+      "novelty": 0.85,
+      "event_type": "macro"
+    }
+  ]
+  JSON>>>

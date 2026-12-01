@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_hot_title">股讯热点</string>
+    <string name="widget_hot_description">影响分最高的 3 条热点</string>
+    <string name="widget_watch_title">自选</string>
+    <string name="widget_watch_description">前 4 只自选的现价、涨跌幅及行情状态</string>
+    <string name="widget_hot_empty">暂无热点</string>
+    <string name="widget_watch_empty">暂无自选</string>
+    <string name="widget_unavailable">暂时无法更新</string>
+    <string name="widget_updated_at">更新于 %1$s</string>
+    <string name="widget_demo_updated_at">演示 · 更新于 %1$s</string>
+    <string name="widget_impact">影响 %1$d</string>
+    <string name="widget_unverified_title">未证实 · %1$s</string>
+</resources>

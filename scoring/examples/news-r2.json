@@ -1,0 +1,76 @@
+{
+  "universe": [
+    {"id": "000603.SZ", "symbol": "000603", "market": "A", "name_zh": "盛达资源"},
+    {"id": "601899.SH", "symbol": "601899", "market": "A", "name_zh": "紫金矿业"},
+    {"id": "600938.SH", "symbol": "600938", "market": "A", "name_zh": "中国海油"},
+    {"id": "002594.SZ", "symbol": "002594", "market": "A", "name_zh": "比亚迪"},
+    {"id": "600276.SH", "symbol": "600276", "market": "A", "name_zh": "恒瑞医药"},
+    {"id": "00700.HK", "symbol": "00700", "market": "HK", "name_zh": "腾讯控股", "aliases": ["腾讯", "Tencent"]},
+    {"id": "02899.HK", "symbol": "02899", "market": "HK", "name_zh": "紫金矿业"},
+    {"id": "00883.HK", "symbol": "00883", "market": "HK", "name_zh": "中国海洋石油", "aliases": ["中国海油", "CNOOC"]},
+    {"id": "NVDA.US", "symbol": "NVDA", "market": "US", "name_zh": "英伟达", "name_en": "NVIDIA"},
+    {"id": "MTSI.US", "symbol": "MTSI", "market": "US", "name_en": "MACOM Technology Solutions Holdings Inc. Common Stock"},
+    {"id": "PAAS.US", "symbol": "PAAS", "market": "US", "name_en": "Pan American Silver"},
+    {"id": "FCX.US", "symbol": "FCX", "market": "US", "name_en": "Freeport-McMoRan"},
+    {"id": "EQT.US", "symbol": "EQT", "market": "US", "name_en": "EQT Corporation"}
+  ],
+  "recent_titles": ["LME 铜价盘中跌幅扩大，交易所库存增加"],
+  "items": [
+    {
+      "id": "r2-silver",
+      "title": "纽约期银跌 6.2%",
+      "summary": "COMEX 白银期货盘中下跌 6.2%，贵金属交易商称投机多头正在削减仓位。",
+      "source_name": "财联社", "source_type": "media", "lang": "zh",
+      "published_at": "2026-11-24T16:08:00Z"
+    },
+    {
+      "id": "r2-copper",
+      "title": "LME 铜价跌 5.5%，库存上升加剧需求担忧",
+      "summary": "伦敦金属交易所三个月期铜下跌 5.5%，可交割库存明显增加。这个走势与同期快讯重复。另有 3 家来源报道。",
+      "source_name": "证券时报", "source_type": "media", "lang": "zh",
+      "published_at": "2026-11-24T16:09:00Z"
+    },
+    {
+      "id": "r2-natural-gas",
+      "title": "US natural gas futures jump 5% as colder forecasts lift demand",
+      "summary": "Henry Hub gas futures climbed 5% after revised weather forecasts showed stronger US heating demand over the next two weeks.",
+      "source_name": "Reuters", "source_type": "media", "lang": "en",
+      "published_at": "2026-11-24T16:10:00Z"
+    },
+    {
+      "id": "r2-macom",
+      "title": "MACOM drops 12% after chipmaker cuts quarterly revenue outlook",
+      "summary": "MACOM Technology Solutions slashed its quarterly sales guidance, citing weaker demand for data-center components. Shares fell 12% in morning trading. 另有 6 家来源报道。",
+      "source_name": "Yahoo Finance", "source_type": "aggregator", "lang": "en",
+      "published_at": "2026-11-24T16:11:00Z", "instrument_hints": ["NVDA.US"]
+    },
+    {
+      "id": "r2-ordinary",
+      "title": "比亚迪新增一处售后服务网点",
+      "summary": "新网点将提供车辆保养和维修服务，覆盖附近车主。现有车型价格、产能及销量计划未变。",
+      "source_name": "地方商报", "source_type": "media", "lang": "zh",
+      "published_at": "2026-11-24T16:12:00Z"
+    },
+    {
+      "id": "r2-company-event",
+      "title": "恒瑞医药公告一款创新药获批新增适应证",
+      "summary": "新增适应证扩大了该创新药的潜在用药范围，上市后的放量速度和销售规模仍需观察。",
+      "source_name": "公司公告", "source_type": "official", "lang": "zh",
+      "published_at": "2026-11-24T16:13:00Z"
+    },
+    {
+      "id": "r2-rumor",
+      "title": "市场消息：据知情人士称腾讯考虑追加海外游戏工作室投资",
+      "summary": "知情人士称腾讯正在评估收购部分工作室的少数股权，谈判尚未完成，公司暂未回应。另有 2 家来源报道。",
+      "source_name": "投资论坛", "source_type": "social", "lang": "zh",
+      "published_at": "2026-11-24T16:14:00Z"
+    },
+    {
+      "id": "r2-unlinked-macro",
+      "title": "美国非农就业人数意外减少 28 万",
+      "summary": "美国劳工统计局公布，上月非农就业人数减少 28 万人，市场此前预期增加 12 万人，失业率升至 5.2%。",
+      "source_name": "美国劳工统计局", "source_type": "official", "lang": "zh",
+      "published_at": "2026-11-24T16:15:00Z"
+    }
+  ]
+}

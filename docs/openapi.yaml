@@ -1,0 +1,1208 @@
+openapi: 3.1.0
+info:
+  title: Stock News App API
+  version: 0.2.0
+  summary: 个人自用的自选行情与新闻影响排序 API
+  description: |
+    MVP 契约草案。覆盖内地投资者可交易的 A 股、港股通、美股。
+
+    信号字段 `signal` 只允许 利好 / 利空 / 观望，表示影响/情绪方向，
+    **不是投资建议**，响应中不得出现买入、卖出或目标价。
+
+    非正式来源必须 `is_rumor: true`，并提供 `credibility` 与来源链接。
+    单用户。若服务端设置了 API_TOKEN，则除 /v1/health 和 CORS OPTIONS 预检外，所有请求需带
+    请求头 `X-Api-Token: <token>`（或查询参数 `token=`），否则 401。
+    `/v1/server-info` 始终需要配置并提供有效的 API Token。
+    每个客户端 IP 每 60 秒最多请求 120 次，超出返回 429；JSON 请求体最大 16 KiB，超出返回 413。
+  license:
+    name: Proprietary (private personal use)
+
+servers:
+  - url: http://127.0.0.1:8000
+    description: 本地 MVP
+
+tags:
+  - name: meta
+  - name: instruments
+  - name: watchlist
+  - name: quotes
+  - name: news
+
+paths:
+  /v1/health:
+    get:
+      tags: [meta]
+      summary: 健康检查
+      operationId: getHealth
+      responses:
+        "200":
+          description: 服务可用
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+
+  /v1/market-status:
+    get:
+      tags: [meta]
+      summary: 各市场交易时段状态
+      operationId: getMarketStatus
+      responses:
+        "200":
+          description: A / 港 / 美当前开市状态
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketStatusResponse"
+
+  /v1/market-overview:
+    get:
+      tags: [quotes]
+      summary: 三市场状态与主要指数行情
+      description: 返回上证、深证、创业板、恒生、恒生科技、纳斯达克、道琼斯和标普500指数。
+      operationId: getMarketOverview
+      responses:
+        "200":
+          description: 市场状态与指数快照
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MarketOverviewResponse"
+
+  /v1/market-mood:
+    get:
+      tags: [news]
+      summary: 最近 24 小时新闻与三地指数综合情绪
+      operationId: getMarketMood
+      responses:
+        "200":
+          description: 新闻加权多空与有效指数平均涨跌幅各占一半，指数均值达 ±2% 时封顶。仅有一侧数据时采用该侧，两侧均缺时为零。新闻统计缓存 60 秒。as_of 为参与本次计算的最新指数成交时间，无有效指数时为新闻统计时间。计数仅含影响分至少 60 的新闻。
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/MarketMood"}
+
+  /v1/digest:
+    get:
+      tags: [news]
+      summary: A 股交易日早报或收盘小结
+      operationId: getDigest
+      parameters:
+        - {name: kind, in: query, required: true, schema: {type: string, enum: [morning, close]}}
+        - {name: market, in: query, schema: {type: string, enum: [A], default: A}}
+      responses:
+        "200":
+          description: 北京时间 08:30 起早报覆盖前一自然日 15:00 至今，15:00 起收盘小结覆盖当日零点至今。跨市场新闻按原始影响分取前五。早报列出美股三大指数最近收盘涨跌，收盘小结列出上证、恒指、纳指和当日市场情绪。缓存五分钟。
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Digest"}
+        "404":
+          description: 当日休市或尚未到简报发布时间
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/Error"}
+
+  /v1/signal-stats:
+    get:
+      tags: [news]
+      summary: 信号在相邻两个交易日收盘间的方向命中率
+      operationId: getSignalStats
+      parameters:
+        - name: min_impact
+          in: query
+          schema: {type: number, minimum: 0, maximum: 100, default: 70}
+      responses:
+        "200":
+          description: 按总体、主标的市场及近 30 天发布窗口统计，每事件一个样本。
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SignalStats"}
+
+  /v1/instruments:
+    get:
+      tags: [instruments]
+      summary: 搜索或列出可自选标的
+      description: |
+        默认只返回内地投资者可买的标的：A 股、港股通、美股主要上市股票。
+        港股非港股通标的不得出现在默认结果中。
+      operationId: listInstruments
+      parameters:
+        - $ref: "#/components/parameters/Query"
+        - $ref: "#/components/parameters/Market"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Cursor"
+      responses:
+        "200":
+          description: 标的列表
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstrumentListResponse"
+
+  /v1/instruments/{instrument_id}:
+    get:
+      tags: [instruments]
+      summary: 标的详情
+      operationId: getInstrument
+      parameters:
+        - $ref: "#/components/parameters/InstrumentId"
+      responses:
+        "200":
+          description: 标的
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InstrumentDetail"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/watchlist:
+    get:
+      tags: [watchlist]
+      summary: 获取自选列表（不含实时行情）
+      operationId: getWatchlist
+      responses:
+        "200":
+          description: 自选
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WatchlistResponse"
+
+  /v1/watchlist/items:
+    post:
+      tags: [watchlist]
+      summary: 加入自选
+      description: 若为港股且不在港股通名单中，返回 422。
+      operationId: addWatchlistItem
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddWatchlistItemRequest"
+      responses:
+        "201":
+          description: 已加入
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WatchlistItem"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: 已在自选中
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+        "422":
+          description: 不可交易或非港股通标的
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Error"
+
+  /v1/watchlist/items/{instrument_id}:
+    delete:
+      tags: [watchlist]
+      summary: 移出自选
+      operationId: removeWatchlistItem
+      parameters:
+        - $ref: "#/components/parameters/InstrumentId"
+      responses:
+        "204":
+          description: 已移除
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/watchlist/quotes:
+    get:
+      tags: [quotes]
+      summary: 自选股报价（A / 港股通 / 美股）
+      operationId: getWatchlistQuotes
+      responses:
+        "200":
+          description: 自选报价快照
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuoteListResponse"
+
+  /v1/quotes:
+    get:
+      tags: [quotes]
+      summary: 按标的查询报价
+      operationId: getQuotes
+      parameters:
+        - name: instrument_ids
+          in: query
+          required: true
+          description: 逗号分隔的标的 ID，如 600519.SH,00700.HK,AAPL.US
+          schema:
+            type: string
+            maxLength: 2000
+            examples: ["600519.SH,00700.HK,AAPL.US"]
+      responses:
+        "200":
+          description: 报价快照
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/QuoteListResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/quotes/sparklines:
+    get:
+      tags: [quotes]
+      summary: 批量查询最近交易日的分时迷你走势
+      operationId: getQuoteSparklines
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          description: 逗号分隔的 1–30 个标的 ID，重复 ID 只返回一次，按首次出现顺序排列。
+          schema: {type: string, maxLength: 2000}
+      responses:
+        "200":
+          description: 各标的按交易日缓存 60 秒。批次最多等待上游 6 秒，按输入顺序返回已完成的走势，其余项取对应交易日的缓存或空点列。
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/SparklineListResponse"}
+        "400":
+          $ref: "#/components/responses/BadRequest"
+
+  /v1/quotes/{instrument_id}/history:
+    get:
+      tags: [quotes]
+      summary: 迷你走势（分时 / 日线收盘）
+      operationId: getQuoteHistory
+      parameters:
+        - $ref: "#/components/parameters/InstrumentId"
+        - name: range
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: ["1d", "5d", "1m", "6m", "1y"]
+            default: "1d"
+      responses:
+        "200":
+          description: 价格序列
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PriceHistory"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  /v1/server-info:
+    get:
+      tags: [meta]
+      summary: 服务端信息（公网隧道地址、局域网地址、数据源与评分器状态）
+      operationId: getServerInfo
+      security:
+        - ApiTokenHeader: []
+        - ApiTokenQuery: []
+      responses:
+        "200":
+          description: 服务信息
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ServerInfo"
+        "401":
+          description: 需要有效的 API Token
+
+  /v1/news:
+    get:
+      tags: [news]
+      summary: 按预估影响从高到低的新闻/传闻信息流
+      description: |
+        默认按影响排序。先应用筛选，再从符合热点资格的条目中取前十。
+        同一事件六小时内有至少两个不同社区来源且原始影响分至少 70 的社区帖可参与前十优先排序。
+        其余社区帖在优先条目不足十条时补位，否则从第十一位起参与排序。
+        回复未提供实质新信息的投资者互动问答最高 55 分，从第十一位起参与排序。其余条目不足十条时，问答仍可按时间查看。
+        仅播报指数、板块或 ETF 等价格走势且没有事件的条目最高 50 分。
+        每组先排已有中文标题的条目，再按时间衰减后的影响分降序。
+        待翻译条目显示中文状态标题。快讯整段作标题时提取短标题，原文可见于 `title_original`。可按市场、标的、是否传闻和最低原始影响分过滤。
+        每条包含 signal（利好/利空/观望）、reason，以及传闻的 credibility。
+      operationId: listRankedNews
+      parameters:
+        - $ref: "#/components/parameters/Market"
+        - name: instrument_id
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 32
+            examples: ["AAPL.US"]
+        - name: watchlist_only
+          in: query
+          required: false
+          description: 为 true 时只返回与自选标的相关的条目
+          schema:
+            type: boolean
+            default: false
+        - name: include_rumors
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: true
+        - name: min_impact
+          in: query
+          required: false
+          description: 原始影响分下限（含），省略时不过滤。先应用过滤，再计算总数和分页。
+          schema:
+            type: number
+            minimum: 0
+            maximum: 100
+        - name: hours
+          in: query
+          required: false
+          description: 只返回最近 N 小时发布的条目
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 168
+            default: 24
+        - name: sort
+          in: query
+          required: false
+          description: impact=应用社区帖与互动问答的前十规则后，按中文标题就绪状态和衰减影响分排序（默认），time=按时间倒序
+          schema:
+            type: string
+            enum: [impact, time]
+            default: impact
+        - $ref: "#/components/parameters/Limit"
+        - name: cursor
+          in: query
+          description: 影响榜续页时，保持筛选条件并原样传回 next_cursor。游标绑定首页的排序版本、筛选条件和时间，有效期 30 分钟。有效期内的改分保留首页原序。仍接受旧版非负整数偏移。按时间排序沿用整数偏移。
+          schema: {type: string, maxLength: 64}
+      responses:
+        "200":
+          description: 已排序的信息流
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewsListResponse"
+        "400":
+          description: 游标无效、排序快照已过期或筛选条件已变。清空游标可重新读取首页。
+
+  /v1/news/alerts:
+    get:
+      tags: [news]
+      summary: 轮询新入库、向上跨过影响分门槛以及传闻证实或辟谣的新闻
+      operationId: getNewsAlerts
+      parameters:
+        - name: since
+          in: query
+          required: true
+          description: 带时区的 ISO 时间戳，开区间。
+          schema: {type: string, format: date-time}
+        - name: min_impact
+          in: query
+          schema: {type: number, minimum: 0, maximum: 100, default: 75}
+        - name: watchlist_only
+          in: query
+          schema: {type: boolean, default: true}
+        - name: cursor
+          in: query
+          description: 同一轮以相同 since 和筛选条件继续读取时，传回上一页的 next_cursor。
+          schema: {type: string, maxLength: 256}
+      responses:
+        "200":
+          description: 按触发时间和 ID 升序返回最多 20 个聚类主条目，附 alert_reason。默认仅返回 new 或 score_up。启用传闻结论提醒后，结论独立于分数门槛，遵循自选筛选，同一轮有结论时优先提示结论。
+          content:
+            application/json:
+              schema: {$ref: "#/components/schemas/NewsListResponse"}
+
+  /v1/news/{news_id}:
+    get:
+      tags: [news]
+      summary: 新闻或传闻详情
+      operationId: getNewsItem
+      parameters:
+        - name: news_id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: 详情
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewsItem"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+components:
+  securitySchemes:
+    ApiTokenHeader:
+      type: apiKey
+      in: header
+      name: X-Api-Token
+    ApiTokenQuery:
+      type: apiKey
+      in: query
+      name: token
+
+  parameters:
+    InstrumentId:
+      name: instrument_id
+      in: path
+      required: true
+      description: 稳定 ID，格式为 `{本地代码}.{交易所后缀}`，后缀为 SH/SZ/BJ/HK/US
+      schema:
+        type: string
+        examples: ["600519.SH", "00700.HK", "AAPL.US"]
+    Query:
+      name: q
+      in: query
+      required: false
+      description: 代码或名称搜索
+      schema:
+        type: string
+        maxLength: 200
+    Market:
+      name: market
+      in: query
+      required: false
+      schema:
+        $ref: "#/components/schemas/Market"
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      schema:
+        type: string
+        maxLength: 10
+
+  responses:
+    BadRequest:
+      description: 请求无效
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+    NotFound:
+      description: 资源不存在
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+
+  schemas:
+    Market:
+      type: string
+      description: A=A股，HK=港股通范围，US=美股
+      enum: [A, HK, US]
+
+    Signal:
+      type: string
+      description: 影响/情绪方向，不是买卖建议
+      enum: [利好, 利空, 观望]
+
+    VerificationStatus:
+      type: string
+      enum: [official, news, unverified]
+      description: official=交易所/监管公告，news=公开媒体报道，unverified=未经证实的传闻
+
+    HealthResponse:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [ok]
+        time:
+          type: string
+          format: date-time
+
+    MarketSession:
+      type: object
+      required: [market, status, timezone]
+      properties:
+        market:
+          $ref: "#/components/schemas/Market"
+        status:
+          type: string
+          enum: [open, closed, pre, post, holiday]
+        timezone:
+          type: string
+          examples: ["Asia/Shanghai", "Asia/Hong_Kong", "America/New_York"]
+        as_of:
+          type: string
+          format: date-time
+
+    MarketStatusResponse:
+      type: object
+      required: [markets]
+      properties:
+        markets:
+          type: array
+          items:
+            $ref: "#/components/schemas/MarketSession"
+
+    MarketOverviewResponse:
+      type: object
+      required: [indices, markets, as_of]
+      properties:
+        indices:
+          type: array
+          items:
+            $ref: "#/components/schemas/Quote"
+        markets:
+          type: array
+          items:
+            $ref: "#/components/schemas/MarketSession"
+        as_of:
+          type: string
+          format: date-time
+
+    Instrument:
+      type: object
+      required:
+        - id
+        - market
+        - exchange
+        - symbol
+        - currency
+        - tradable_for_mainland
+      properties:
+        id:
+          type: string
+          description: 稳定 ID，如 600519.SH、00700.HK、AAPL.US
+          examples: ["00700.HK"]
+        market:
+          $ref: "#/components/schemas/Market"
+        exchange:
+          type: string
+          description: SSE / SZSE / BSE / HKEX / NYSE / NASDAQ 等
+          examples: ["HKEX"]
+        symbol:
+          type: string
+          description: 当地代码，不含后缀
+          examples: ["00700"]
+        name_zh:
+          type: string
+          examples: ["腾讯控股"]
+        name_en:
+          type: string
+          examples: ["Tencent Holdings"]
+        currency:
+          type: string
+          enum: [CNY, HKD, USD]
+        instrument_type:
+          anyOf:
+            - type: string
+              enum: [equity, etf, index]
+            - type: "null"
+          description: 已知的标的类型，etf 表示交易所交易基金
+        tradable_for_mainland:
+          type: boolean
+          description: 标的是否纳入应用目录和自选范围。具体境内交易路径及门槛见详情的 cn_access。
+        hk_stock_connect:
+          type:
+            - boolean
+            - "null"
+          description: 仅港股有意义；true 表示沪市或深市港股通允许买入
+        updated_at:
+          type: string
+          format: date-time
+
+    InstrumentDetail:
+      allOf:
+        - $ref: "#/components/schemas/Instrument"
+        - type: object
+          properties:
+            cn_access:
+              anyOf:
+                - $ref: "#/components/schemas/CnAccess"
+                - type: "null"
+              default: null
+
+    InstrumentListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Instrument"
+        next_cursor:
+          type:
+            - string
+            - "null"
+
+    AddWatchlistItemRequest:
+      type: object
+      required: [instrument_id]
+      properties:
+        instrument_id:
+          type: string
+          minLength: 1
+          maxLength: 32
+          examples: ["600519.SH"]
+
+    WatchlistItem:
+      type: object
+      required: [instrument_id, added_at, instrument]
+      properties:
+        instrument_id:
+          type: string
+        added_at:
+          type: string
+          format: date-time
+        instrument:
+          $ref: "#/components/schemas/Instrument"
+
+    WatchlistResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/WatchlistItem"
+
+    Quote:
+      type: object
+      required:
+        - instrument_id
+        - currency
+        - as_of
+        - delay_seconds
+      properties:
+        instrument_id:
+          type: string
+          examples: ["AAPL.US"]
+        last:
+          type:
+            - number
+            - "null"
+        open:
+          type:
+            - number
+            - "null"
+          description: 行情对应交易日的开盘价，源缺失时为 null
+        high:
+          type:
+            - number
+            - "null"
+          description: 行情对应交易日的最高价，源缺失时为 null
+        low:
+          type:
+            - number
+            - "null"
+          description: 行情对应交易日的最低价，源缺失时为 null
+        change:
+          type:
+            - number
+            - "null"
+          description: 相对前收的涨跌额
+        change_pct:
+          type:
+            - number
+            - "null"
+          description: 涨跌幅，单位为百分比，如 1.23 表示 1.23%
+        volume:
+          type:
+            - number
+            - "null"
+        turnover:
+          type:
+            - number
+            - "null"
+        prev_close:
+          type:
+            - number
+            - "null"
+        currency:
+          type: string
+          enum: [CNY, HKD, USD]
+        as_of:
+          type: string
+          format: date-time
+          description: 行情时间（交易所时区已转换为 UTC 的 ISO-8601）
+        delay_seconds:
+          type: integer
+          minimum: 0
+          description: 相对交易所官方源的估计延迟；未知时仍须给出保守估计
+        stale:
+          type: boolean
+          default: false
+          description: 上游失败后返回旧缓存、无法取得上游时间，或自 as_of 起累计超过 15 个常规交易分钟加行情延迟宽限时为 true。宽限取该源估计延迟，最多 A 股 5 秒、港股 900 秒、美股 15 秒。缺少上游时间时 as_of 为接收时间。午休、盘前盘后及休市时间不累计。无报价且无缓存的标的省略。
+        market_status:
+          type: string
+          enum: [open, closed, pre, post, holiday]
+
+    QuoteListResponse:
+      type: object
+      required: [items, as_of]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Quote"
+        as_of:
+          type: string
+          format: date-time
+
+    NewsInstrumentRef:
+      type: object
+      required: [instrument_id]
+      properties:
+        instrument_id:
+          type: string
+        relevance:
+          type: number
+          minimum: 0
+          maximum: 1
+        name_zh:
+          type:
+            - string
+            - "null"
+        market:
+          $ref: "#/components/schemas/Market"
+        change_pct:
+          type:
+            - number
+            - "null"
+          description: 该标的当前有效缓存行情的涨跌幅（%）；缺失或过期时为 null
+
+    RelatedSource:
+      type: object
+      required: [source_name, published_at]
+      properties:
+        source_name:
+          type: string
+        source_url:
+          type:
+            - string
+            - "null"
+          format: uri
+        published_at:
+          type: string
+          format: date-time
+
+    CnProxy:
+      type: object
+      required: [instrument_id, symbol, name_zh, why]
+      properties:
+        instrument_id: {type: string}
+        symbol: {type: string}
+        name_zh: {type: string}
+        why: {type: string, maxLength: 12}
+
+    CnAccess:
+      type: object
+      required: [route, note, proxies]
+      properties:
+        route:
+          type: string
+          enum: [A, HK_CONNECT, QDII, NONE]
+          description: A 表示境内沪深北交易所，HK_CONNECT 表示可通过港股通交易原标的，QDII 表示通过境内跨境基金间接参与，NONE 表示没有原标的的境内直达路径。
+        note: {type: string, maxLength: 20}
+        proxies:
+          type: array
+          maxItems: 2
+          description: 境内上市的相关跨境 ETF，提供指数或主题敞口。
+          items: {$ref: "#/components/schemas/CnProxy"}
+
+    NewsItem:
+      type: object
+      required:
+        - id
+        - title
+        - source_name
+        - published_at
+        - is_rumor
+        - verification_status
+        - impact_score
+        - signal
+        - reason
+        - instruments
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        summary:
+          type: string
+        source_name:
+          type: string
+        source_display:
+          type:
+            - string
+            - "null"
+          description: 采集入口对应的媒体显示名，未知入口沿用 source_name
+        cn_access:
+          anyOf:
+            - $ref: "#/components/schemas/CnAccess"
+            - type: "null"
+          default: null
+          description: 相关度最高的标的对应的境内投资路径。并列取原排列第一项，缺少可识别的主标的时返回 null。
+        source_type:
+          type:
+            - string
+            - "null"
+          description: 主条目的来源类型。社区帖子为 social，正规媒体为 media，公告为 official。
+        source_url:
+          type:
+            - string
+            - "null"
+          format: uri
+        related_sources:
+          type: array
+          description: 同一事件的其他来源。正规媒体或公告印证社区传闻后，已印证条目保留原社区来源。
+          items:
+            $ref: "#/components/schemas/RelatedSource"
+        track_record:
+          anyOf:
+            - {$ref: "#/components/schemas/TrackRecord"}
+            - {type: "null"}
+          default: null
+          description: 本文发布前已完成次日观察的同市场、同方向、同事件类型信号，历史影响分至少 70，满 20 条才返回。
+        author:
+          type:
+            - string
+            - "null"
+        published_at:
+          type: string
+          format: date-time
+        scored_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+          description: 当前版本评分成功入库的 UTC 时间
+        is_rumor:
+          type: boolean
+          description: true 表示未经证实的公开传闻，不得当作已证实事实。未获印证的社区帖子均为 true。
+        verification_status:
+          $ref: "#/components/schemas/VerificationStatus"
+        rumor_status:
+          $ref: "#/components/schemas/RumorStatus"
+        rumor_status_at:
+          type: [string, "null"]
+          format: date-time
+          description: 当前阶段的来源发布时间（UTC）。
+        alert_reason:
+          type: [string, "null"]
+          enum: [new, score_up, rumor_confirmed, rumor_denied, null]
+          description: 提醒触发原因，仅提醒接口赋值。
+        credibility:
+          type:
+            - integer
+            - "null"
+          minimum: 0
+          maximum: 100
+          description: 来源可信度。is_rumor=true 时必须提供，未获印证的社区帖子最高为 35。
+        impact_score:
+          type: number
+          minimum: 0
+          maximum: 100
+          description: 未施加时间衰减的原始预估影响分
+        signal:
+          $ref: "#/components/schemas/Signal"
+        reason:
+          type: string
+          description: 给小白看的一两句理由，不得写成买卖指令
+        instruments:
+          type: array
+          items:
+            $ref: "#/components/schemas/NewsInstrumentRef"
+        model_version:
+          type: string
+          description: 评分所用模型与提示词版本，便于事后对照
+        title_original:
+          type:
+            - string
+            - "null"
+          description: 英文新闻原文。`title` 为中文译名或中文待翻译提示。
+        analysis:
+          type:
+            - string
+            - "null"
+          description: 详情页展示的 2–4 句分析：为什么、要关注什么、不确定性
+        event_type:
+          type:
+            - string
+            - "null"
+          examples: ["earnings", "m&a", "policy", "management", "product", "macro", "rumor", "other"]
+        lang:
+          type: string
+          enum: [zh, en]
+        score_breakdown:
+          $ref: "#/components/schemas/ScoreBreakdown"
+
+    ScoreBreakdown:
+      type: object
+      description: 各项 0–1；reaction 为 null 表示尚无行情反应数据
+      properties:
+        sentiment_strength:
+          type: number
+        novelty:
+          type: number
+        source_cred:
+          type: number
+        reaction:
+          type:
+            - number
+            - "null"
+        recency:
+          type: number
+
+    PricePoint:
+      type: object
+      required: [t, p]
+      properties:
+        t:
+          type: string
+          format: date-time
+        p:
+          type: number
+        v:
+          type:
+            - number
+            - "null"
+
+    Sparkline:
+      type: object
+      required: [instrument_id, points, prev_close, as_of]
+      properties:
+        instrument_id: {type: string}
+        points:
+          type: array
+          maxItems: 60
+          items: {type: number}
+          description: 交易所当地最近交易日的分时价格，按时间从早到晚，保留首尾。
+        prev_close: {type: [number, "null"], description: 该交易日的前收盘价}
+        as_of: {type: [string, "null"], format: date-time, description: 末个价格点的 UTC 时间}
+
+    SparklineListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          maxItems: 30
+          items: {$ref: "#/components/schemas/Sparkline"}
+
+    PriceHistory:
+      type: object
+      required: [instrument_id, range, points]
+      properties:
+        instrument_id:
+          type: string
+        range:
+          type: string
+        prev_close:
+          type:
+            - number
+            - "null"
+        currency:
+          type: string
+          enum: [CNY, HKD, USD]
+        points:
+          type: array
+          items:
+            $ref: "#/components/schemas/PricePoint"
+
+    MoodIndex:
+      type: object
+      required: [market, change_pct, label]
+      properties:
+        market: {$ref: "#/components/schemas/Market"}
+        change_pct: {type: [number, "null"], description: 缺报价时为 null}
+        label: {type: string}
+
+    MoodNews:
+      type: object
+      required: [news_id, title, signal, impact_score]
+      properties:
+        news_id: {type: string}
+        title: {type: string}
+        signal: {$ref: "#/components/schemas/Signal"}
+        impact_score: {type: number, minimum: 0, maximum: 100}
+
+    RumorStatus:
+      type: [string, "null"]
+      enum: [unverified, confirmed, denied, null]
+      description: 曾为传闻的事件保留后续结论，普通新闻为 null。
+
+    Digest:
+      type: object
+      required: [kind, as_of, headline, markets, items]
+      properties:
+        kind: {type: string, enum: [morning, close]}
+        as_of: {type: string, format: date-time}
+        headline: {type: string, maxLength: 40}
+        markets: {type: array, items: {$ref: "#/components/schemas/MoodIndex"}}
+        items:
+          type: array
+          maxItems: 5
+          items:
+            allOf:
+              - {$ref: "#/components/schemas/MoodNews"}
+              - type: object
+                required: [is_rumor, rumor_status]
+                properties:
+                  is_rumor: {type: boolean}
+                  rumor_status: {$ref: "#/components/schemas/RumorStatus"}
+
+    MarketMood:
+      type: object
+      required: [as_of, mood, score, bullish, bearish, neutral, headline, markets, top, hot_sectors]
+      properties:
+        as_of: {type: string, format: date-time}
+        mood: {type: string, enum: [偏多, 偏空, 中性]}
+        score: {type: integer, minimum: -100, maximum: 100}
+        bullish: {type: integer, minimum: 0}
+        bearish: {type: integer, minimum: 0}
+        neutral: {type: integer, minimum: 0}
+        headline: {type: string, maxLength: 30}
+        markets: {type: array, items: {$ref: "#/components/schemas/MoodIndex"}}
+        top: {type: array, maxItems: 3, items: {$ref: "#/components/schemas/MoodNews"}}
+        hot_sectors: {type: array, maxItems: 3, items: {type: string}}
+
+    SignalSummary:
+      type: object
+      required: [samples, hit_rate, avg_next_day_pct]
+      properties:
+        samples: {type: integer, minimum: 0}
+        hit_rate: {type: [number, "null"], minimum: 0, maximum: 1, description: 样本不足 20 时为 null}
+        avg_next_day_pct: {type: [number, "null"], description: 标的次日实际涨跌幅均值（百分数），无样本时为 null}
+
+    TrackRecord:
+      type: object
+      required: [samples, hit_rate]
+      properties:
+        samples: {type: integer, minimum: 20}
+        hit_rate: {type: number, minimum: 0, maximum: 1}
+
+    SignalStats:
+      type: object
+      required: [overall, by_market, last_30d]
+      properties:
+        overall: {$ref: "#/components/schemas/SignalSummary"}
+        by_market:
+          type: object
+          additionalProperties: {$ref: "#/components/schemas/SignalSummary"}
+        last_30d: {$ref: "#/components/schemas/SignalSummary"}
+
+    ServerInfo:
+      type: object
+      properties:
+        version:
+          type: string
+        public_url:
+          type:
+            - string
+            - "null"
+          description: 当前 cloudflared 隧道地址
+        lan_urls:
+          type: array
+          items:
+            type: string
+        scorer:
+          type: string
+          description: 当前可用的评分器，配额冷却时显示备用提供方
+        scorer_cooldown_seconds:
+          type: integer
+          minimum: 0
+          description: 首选评分器冷却剩余秒数，向上取整
+        rescore_queue_length:
+          type: integer
+          minimum: 0
+          description: 待重新评分的新闻数
+        translation_queue_length:
+          type: integer
+          minimum: 0
+          description: 待翻译标题的新闻数
+        sources:
+          type: object
+          description: 已运行的数据源及其采集状态
+          additionalProperties:
+            $ref: "#/components/schemas/SourceHealth"
+        last_ingest_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        news_count_24h:
+          type: integer
+        ingest_intervals:
+          type: object
+          description: fast（快讯）、regular（常规来源）、community（社区）的有效采集间隔秒数
+          additionalProperties: {type: integer}
+        scorer_counts_6h:
+          type: object
+          description: 最近六小时实际写入的各评分器版本记录数，含重评，三个来源缺省为零
+          additionalProperties: {type: integer, minimum: 0}
+
+    SourceHealth:
+      type: object
+      required: [last_success_at, error_count, consecutive_failures, last_error, cooldown_until, status]
+      properties:
+        last_success_at:
+          type:
+            - string
+            - "null"
+          format: date-time
+        error_count:
+          type: integer
+          minimum: 0
+          description: 累计失败次数，成功后仍保留
+        consecutive_failures:
+          type: integer
+          minimum: 0
+          description: 连续实际失败次数，成功后归零，跳过来源不计数
+        last_error:
+          type: [string, "null"]
+          description: 最近失败的 HTTP 状态或简短错误类别，成功后清空
+        cooldown_until:
+          type: [string, "null"]
+          format: date-time
+          description: 来源熔断的 UTC 截止时间，冷却结束后为空
+        status:
+          type: string
+          enum: [ok, degraded, down, cooling]
+          description: 最近成功为 ok，曾成功但连续失败不足五次为 degraded，无成功记录或冷却到期等待恢复为 down，熔断期间为 cooling
+
+    NewsListResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/NewsItem"
+        next_cursor:
+          type:
+            - string
+            - "null"
+
+    Error:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+          examples: ["not_found", "not_stock_connect", "already_exists"]
+        message:
+          type: string
+

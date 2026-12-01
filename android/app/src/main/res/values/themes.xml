@@ -1,0 +1,11 @@
+<resources>
+    <style name="Theme.StockNews" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowBackground">#FBF8FF</item>
+    </style>
+    <style name="Theme.StockNews.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#FBF8FF</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_splash</item>
+        <item name="postSplashScreenTheme">@style/Theme.StockNews</item>
+    </style>
+</resources>

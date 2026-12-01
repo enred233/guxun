@@ -1,0 +1,125 @@
+{
+  "items": [
+    {
+      "id": "600519.SH",
+      "market": "A",
+      "exchange": "SSE",
+      "symbol": "600519",
+      "name_zh": "贵州茅台",
+      "name_en": "Kweichow Moutai",
+      "currency": "CNY",
+      "tradable_for_mainland": true,
+      "hk_stock_connect": null,
+      "updated_at": "2026-11-24T16:00:00Z"
+    },
+    {
+      "id": "00700.HK",
+      "market": "HK",
+      "exchange": "HKEX",
+      "symbol": "00700",
+      "name_zh": "腾讯控股",
+      "name_en": "Tencent Holdings",
+      "currency": "HKD",
+      "tradable_for_mainland": true,
+      "hk_stock_connect": true,
+      "updated_at": "2026-11-24T16:00:00Z"
+    },
+    {
+      "id": "NVDA.US",
+      "market": "US",
+      "exchange": "NASDAQ",
+      "symbol": "NVDA",
+      "name_zh": "英伟达",
+      "name_en": "NVIDIA",
+      "currency": "USD",
+      "tradable_for_mainland": true,
+      "hk_stock_connect": null,
+      "updated_at": "2026-11-24T16:00:00Z"
+    },
+    {
+      "id": "002594.SZ",
+      "market": "A",
+      "exchange": "SZSE",
+      "symbol": "002594",
+      "name_zh": "比亚迪",
+      "name_en": "BYD",
+      "currency": "CNY",
+      "tradable_for_mainland": true,
+      "hk_stock_connect": null,
+      "updated_at": "2026-11-24T16:00:00Z"
+    },
+    {
+      "id": "09988.HK",
+      "market": "HK",
+      "exchange": "HKEX",
+      "symbol": "09988",
+      "name_zh": "阿里巴巴",
+      "name_en": "Alibaba",
+      "currency": "HKD",
+      "tradable_for_mainland": true,
+      "hk_stock_connect": true,
+      "updated_at": "2026-11-24T16:00:00Z"
+    },
+    {
+      "id": "AAPL.US",
+      "market": "US",
+      "exchange": "NASDAQ",
+      "symbol": "AAPL",
+      "name_zh": "苹果",
+      "name_en": "Apple",
+      "currency": "USD",
+      "tradable_for_mainland": true,
+      "hk_stock_connect": null,
+      "updated_at": "2026-11-24T16:00:00Z"
+    },
+    {
+      "id": "000001.SZ",
+      "market": "A",
+      "exchange": "SZSE",
+      "symbol": "000001",
+      "name_zh": "平安银行",
+      "name_en": "Ping An Bank",
+      "currency": "CNY",
+      "tradable_for_mainland": true,
+      "hk_stock_connect": null,
+      "updated_at": "2026-11-24T16:00:00Z"
+    },
+    {
+      "id": "831445.BJ",
+      "market": "A",
+      "exchange": "BSE",
+      "symbol": "831445",
+      "name_zh": "龙竹科技",
+      "name_en": "Long Bamboo Technology",
+      "currency": "CNY",
+      "tradable_for_mainland": true,
+      "hk_stock_connect": null,
+      "updated_at": "2026-11-24T16:00:00Z"
+    },
+    {
+      "id": "MSFT.US",
+      "market": "US",
+      "exchange": "NASDAQ",
+      "symbol": "MSFT",
+      "name_zh": "微软",
+      "name_en": "Microsoft",
+      "currency": "USD",
+      "tradable_for_mainland": true,
+      "hk_stock_connect": null,
+      "updated_at": "2026-11-24T16:00:00Z"
+    },
+    {
+      "id": "03690.HK",
+      "market": "HK",
+      "exchange": "HKEX",
+      "symbol": "03690",
+      "name_zh": "美团",
+      "name_en": "Meituan",
+      "currency": "HKD",
+      "tradable_for_mainland": true,
+      "hk_stock_connect": true,
+      "updated_at": "2026-11-24T16:00:00Z"
+    }
+  ],
+  "next_cursor": null
+}

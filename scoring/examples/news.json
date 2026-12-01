@@ -1,0 +1,46 @@
+{
+  "universe": [
+    {"id": "600519.SH", "symbol": "600519", "market": "A", "name_zh": "贵州茅台", "name_en": "Kweichow Moutai", "aliases": ["茅台"]},
+    {"id": "NVDA.US", "symbol": "NVDA", "market": "US", "name_zh": "英伟达", "name_en": "NVIDIA"},
+    {"id": "00700.HK", "symbol": "00700", "market": "HK", "name_zh": "腾讯控股", "name_en": "Tencent Holdings", "aliases": ["腾讯", "Tencent"]},
+    {"id": "AAPL.US", "symbol": "AAPL", "market": "US", "name_zh": "苹果公司", "name_en": "Apple Inc.", "aliases": ["Apple"]}
+  ],
+  "recent_titles": ["Apple plans layoffs as device sales slow"],
+  "items": [
+    {
+      "id": "sample-earnings-cn",
+      "title": "贵州茅台发布业绩预告，预计年度净利润同比预增18%",
+      "summary": "公司公告预计年度净利润同比增长18%，并说明实际数据以年度报告为准。",
+      "source_name": "公司公告", "source_type": "official", "lang": "zh",
+      "published_at": "2026-11-24T14:10:00Z", "instrument_hints": ["600519.SH"]
+    },
+    {
+      "id": "sample-guidance-en",
+      "title": "NVIDIA beats profit expectations and raises guidance",
+      "summary": "NVIDIA reported quarterly earnings above estimates. Management raised its revenue outlook, citing demand for data-center chips.",
+      "source_name": "Reuters", "source_type": "media", "lang": "en",
+      "published_at": "2026-11-24T14:20:00Z", "instrument_hints": ["NVDA.US"]
+    },
+    {
+      "id": "sample-rumor-cn",
+      "title": "据知情人士称腾讯一名前任CEO或将回归",
+      "summary": "匿名人士在论坛称腾讯一名前任CEO可能回归，公司暂未回应。另有 2 家来源报道。",
+      "source_name": "投资论坛", "source_type": "social", "lang": "zh",
+      "published_at": "2026-11-24T14:30:00Z"
+    },
+    {
+      "id": "sample-recycled-en",
+      "title": "Apple plans layoffs as device sales slow",
+      "summary": "Apple confirmed planned layoffs in a hardware division after device sales weakened. The announcement repeats a previously disclosed plan.",
+      "source_name": "Bloomberg", "source_type": "media", "lang": "en",
+      "published_at": "2026-11-24T14:40:00Z", "instrument_hints": ["AAPL.US"]
+    },
+    {
+      "id": "sample-macro-cn",
+      "title": "央行宣布全面降准0.5个百分点",
+      "summary": "公告显示准备金率调整将于下月生效，释放银行体系长期流动性。",
+      "source_name": "中国人民银行", "source_type": "official", "lang": "zh",
+      "published_at": "2026-11-24T14:50:00Z"
+    }
+  ]
+}

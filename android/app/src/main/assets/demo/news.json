@@ -1,0 +1,265 @@
+{
+  "items": [
+    {
+      "id": "demo-nvidia",
+      "title": "英伟达上调数据中心业务收入指引",
+      "source_name": "英伟达投资者关系",
+      "source_url": "https://example.com/stock-news-demo/nvidia",
+      "author": "投资者关系团队",
+      "published_at": "2026-11-24T15:48:00Z",
+      "is_rumor": false,
+      "verification_status": "official",
+      "credibility": null,
+      "impact_score": 86,
+      "signal": "利好",
+      "reason": "公司给出的收入展望高于市场预期，主要来自数据中心订单增长。",
+      "instruments": [
+        {
+          "instrument_id": "NVDA.US",
+          "relevance": 0.98,
+          "name_zh": "英伟达",
+          "market": "US",
+          "change_pct": 2.37
+        },
+        {
+          "instrument_id": "MSFT.US",
+          "relevance": 0.7,
+          "name_zh": "微软",
+          "market": "US",
+          "change_pct": 0.16
+        }
+      ],
+      "model_version": "demo/rules-v1",
+      "title_original": "NVIDIA raises its data center revenue outlook",
+      "analysis": "这份指引反映近期需求仍强，后续可关注订单能否按期交付。股价已部分反映增长预期，单次指引无法说明全年表现。",
+      "event_type": "earnings",
+      "lang": "en",
+      "score_breakdown": {
+        "sentiment_strength": 0.89,
+        "novelty": 0.81,
+        "source_cred": 0.98,
+        "reaction": 0.65,
+        "recency": 0.95
+      }
+    },
+    {
+      "id": "demo-moutai",
+      "title": "贵州茅台更新年度销量目标，直营渠道收入增长",
+      "source_name": "公司公告",
+      "source_url": "https://example.com/stock-news-demo/moutai",
+      "author": "贵州茅台",
+      "published_at": "2026-11-24T15:24:00Z",
+      "is_rumor": false,
+      "verification_status": "official",
+      "credibility": null,
+      "impact_score": 78,
+      "signal": "利好",
+      "reason": "直营渠道的销售增长较快，有助于改善单瓶销售收入。",
+      "instruments": [
+        {
+          "instrument_id": "600519.SH",
+          "relevance": 0.98,
+          "name_zh": "贵州茅台",
+          "market": "A",
+          "change_pct": 1.46
+        }
+      ],
+      "model_version": "demo/rules-v1",
+      "title_original": null,
+      "analysis": "公告显示直营收入增速快于整体，渠道结构改善可能影响利润率。终端需求和经销商库存仍值得观察。",
+      "event_type": "earnings",
+      "lang": "zh",
+      "score_breakdown": {
+        "sentiment_strength": 0.77,
+        "novelty": 0.72,
+        "source_cred": 0.98,
+        "reaction": 0.58,
+        "recency": 0.86
+      }
+    },
+    {
+      "id": "demo-tencent",
+      "title": "腾讯部分广告业务调整投放政策，市场关注短期收入",
+      "source_name": "港股市场观察",
+      "source_url": "https://example.com/stock-news-demo/tencent",
+      "author": "市场组",
+      "published_at": "2026-11-24T15:05:00Z",
+      "is_rumor": false,
+      "verification_status": "news",
+      "credibility": null,
+      "impact_score": 68,
+      "signal": "利空",
+      "reason": "部分行业投放门槛提高，短期广告需求可能受影响。",
+      "instruments": [
+        {
+          "instrument_id": "00700.HK",
+          "relevance": 0.98,
+          "name_zh": "腾讯控股",
+          "market": "HK",
+          "change_pct": -0.7
+        }
+      ],
+      "model_version": "demo/rules-v1",
+      "title_original": null,
+      "analysis": "新规则主要影响特定行业的投放安排。持续影响取决于客户预算迁移速度和其他行业的新增需求。",
+      "event_type": "policy",
+      "lang": "zh",
+      "score_breakdown": {
+        "sentiment_strength": 0.72,
+        "novelty": 0.61,
+        "source_cred": 0.77,
+        "reaction": 0.53,
+        "recency": 0.81
+      }
+    },
+    {
+      "id": "demo-byd",
+      "title": "比亚迪公布新一轮补能网络合作计划",
+      "source_name": "汽车产业观察",
+      "source_url": "https://example.com/stock-news-demo/byd",
+      "author": "产业组",
+      "published_at": "2026-11-24T14:36:00Z",
+      "is_rumor": false,
+      "verification_status": "news",
+      "credibility": null,
+      "impact_score": 62,
+      "signal": "利好",
+      "reason": "补能设施覆盖扩大有望改善使用体验，短期收入变化仍待观察。",
+      "instruments": [
+        {
+          "instrument_id": "002594.SZ",
+          "relevance": 0.98,
+          "name_zh": "比亚迪",
+          "market": "A",
+          "change_pct": 1.11
+        }
+      ],
+      "model_version": "demo/rules-v1",
+      "title_original": null,
+      "analysis": "合作计划有助于补能网络覆盖，但建设进度和峰值体验需要等实际投用后验证。",
+      "event_type": "product",
+      "lang": "zh",
+      "score_breakdown": {
+        "sentiment_strength": 0.64,
+        "novelty": 0.66,
+        "source_cred": 0.78,
+        "reaction": 0.39,
+        "recency": 0.71
+      }
+    },
+    {
+      "id": "demo-rumor",
+      "title": "公开讨论称某电商平台或考虑调整补贴节奏",
+      "source_name": "公开社区（演示）",
+      "source_type": "community",
+      "source_url": "https://example.com/stock-news-demo/rumor",
+      "author": "观察者小林（演示）",
+      "published_at": "2026-11-24T14:13:00Z",
+      "is_rumor": true,
+      "verification_status": "unverified",
+      "credibility": 35,
+      "impact_score": 53,
+      "signal": "观望",
+      "reason": "讨论未给出可核实的文件，暂时无法判断补贴范围和变化幅度。",
+      "instruments": [
+        {
+          "instrument_id": "09988.HK",
+          "relevance": 0.98,
+          "name_zh": "阿里巴巴",
+          "market": "HK",
+          "change_pct": -0.32
+        },
+        {
+          "instrument_id": "03690.HK",
+          "relevance": 0.7,
+          "name_zh": "美团",
+          "market": "HK",
+          "change_pct": -2.02
+        }
+      ],
+      "model_version": "demo/rules-v1",
+      "title_original": null,
+      "analysis": "这个说法来自公开社区讨论，暂无公司公告或可靠媒体证实。若有更新，可重点看平台公布的适用范围和执行日期。",
+      "event_type": "rumor",
+      "lang": "zh",
+      "score_breakdown": {
+        "sentiment_strength": 0.49,
+        "novelty": 0.63,
+        "source_cred": 0.35,
+        "reaction": null,
+        "recency": 0.56
+      }
+    },
+    {
+      "id": "demo-apple",
+      "title": "苹果发布面向开发者的新一版系统预览",
+      "source_name": "Apple 新闻稿",
+      "source_url": "https://example.com/stock-news-demo/apple",
+      "author": "Apple 新闻编辑室",
+      "published_at": "2026-11-24T13:08:00Z",
+      "is_rumor": false,
+      "verification_status": "official",
+      "credibility": null,
+      "impact_score": 45,
+      "signal": "观望",
+      "reason": "更新主要面向开发者，也没有给出新的出货或营收数据。",
+      "instruments": [
+        {
+          "instrument_id": "AAPL.US",
+          "relevance": 0.98,
+          "name_zh": "苹果",
+          "market": "US",
+          "change_pct": 0.93
+        }
+      ],
+      "model_version": "demo/rules-v1",
+      "title_original": "Apple releases a new developer preview",
+      "analysis": "预览版本有助于开发者提前适配。商业影响仍需观察正式版的功能和发布节奏。",
+      "event_type": "product",
+      "lang": "en",
+      "score_breakdown": {
+        "sentiment_strength": 0.34,
+        "novelty": 0.56,
+        "source_cred": 0.97,
+        "reaction": null,
+        "recency": 0.47
+      }
+    },
+    {
+      "id": "demo-banks",
+      "title": "银行板块息差数据更新，部分存款成本仍偏高",
+      "source_name": "行业数据简报",
+      "source_url": "https://example.com/stock-news-demo/banks",
+      "author": "研究组",
+      "published_at": "2026-11-24T11:40:00Z",
+      "is_rumor": false,
+      "verification_status": "news",
+      "credibility": null,
+      "impact_score": 41,
+      "signal": "利空",
+      "reason": "存款成本下降慢于贷款利率，银行利息收入仍有压力。",
+      "instruments": [
+        {
+          "instrument_id": "000001.SZ",
+          "relevance": 0.98,
+          "name_zh": "平安银行",
+          "market": "A",
+          "change_pct": -0.32
+        }
+      ],
+      "model_version": "demo/rules-v1",
+      "title_original": null,
+      "analysis": "行业数据反映出定价调整的时间差，不同银行的存款结构会影响承压幅度。",
+      "event_type": "macro",
+      "lang": "zh",
+      "score_breakdown": {
+        "sentiment_strength": 0.63,
+        "novelty": 0.43,
+        "source_cred": 0.7,
+        "reaction": 0.22,
+        "recency": 0.28
+      }
+    }
+  ],
+  "next_cursor": null
+}
