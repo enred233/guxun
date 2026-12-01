@@ -1,4 +1,4 @@
-# Send only the backend and scoring package inputs to the builder.
+# Allowlist only the runtime files copied by the Dockerfile. Keep exclusions below the exceptions.
 **
 !backend/
 backend/*
@@ -12,9 +12,14 @@ scoring/*
 !scoring/stocknews_scoring/**
 
 **/__pycache__
+**/*.pyc
+**/*.db
+**/*.db-*
+**/*.sqlite*
 **/.git
 **/.cache
 **/.pytest_cache
+**/.ruff_cache
 **/.venv
 **/venv
 **/data
