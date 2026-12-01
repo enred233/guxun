@@ -108,6 +108,32 @@ def test_gzip_response_is_decoded_only_once(monkeypatch):
     assert public_feeds.download_feed("https://example.com/robots.txt").content == body
 
 
+def test_public_collector_checks_each_query_before_fetching_the_feed(monkeypatch):
+    requests = []
+
+    def download(url, params=None):
+        requests.append(url)
+        rules = "User-agent: *\nDisallow: /api/*?query=earnings&*"
+        return httpx.Response(200, text=rules, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(public_feeds, "download_feed", download)
+    with pytest.raises(PermissionError):
+        public_feeds.collect_public_feed(HACKER_NEWS)
+    assert requests == ["https://hn.algolia.com/robots.txt"]
+
+
+@pytest.mark.parametrize("status", [404, 410, 200])
+def test_missing_robots_allows_feeds_but_html_is_rejected(monkeypatch, status):
+    monkeypatch.setattr(public_feeds, "download_feed", lambda url: httpx.Response(
+        status, headers={"content-type": "text/html"}, text="<html></html>", request=httpx.Request("GET", url),
+    ))
+    if status == 200:
+        with pytest.raises(ValueError, match="robots response"):
+            public_feeds.check_feed_robots(V2EX.name, V2EX.url)
+    else:
+        public_feeds.check_feed_robots(V2EX.name, V2EX.url)
+
+
 def test_source_polling_cooldown_honors_retry_after(monkeypatch):
     tick = [1.0]
     requests = []
@@ -149,7 +175,7 @@ def test_independent_feed_failure_and_health_use_real_pipeline(db, tmp_path, mon
 
     def download(url, params=None):
         if url.endswith("/robots.txt"):
-            rules = "Disallow: /et/" if "elitetrader" in url else "Allow: /"
+            rules = "Allow: /et/\nDisallow: /et/*.rss$" if "elitetrader" in url else "Allow: /"
             return httpx.Response(200, text=f"User-agent: *\n{rules}", request=httpx.Request("GET", url))
         assert url != ELITE_TRADER.url
         return recorded_response(urls[url])

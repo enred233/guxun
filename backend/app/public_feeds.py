@@ -13,12 +13,12 @@ from email.utils import parsedate_to_datetime
 from time import monotonic
 from typing import Callable
 from urllib.parse import urlsplit
-from urllib.robotparser import RobotFileParser
 
 import feedparser
 import httpx
 from stocknews_scoring import RawNews
 
+from .robots import RobotsRules
 from .timeutil import parse_datetime, utc_now
 
 logger = logging.getLogger(__name__)
@@ -81,7 +81,7 @@ class _FeedState:
     next_poll: float = 0
     restricted: bool = False
     robots_until: float = 0
-    robots: RobotFileParser | None = None
+    robots: RobotsRules | None = None
     lock: threading.Lock = field(default_factory=threading.Lock)
 
 
@@ -202,22 +202,21 @@ def check_feed_robots(name: str, url: str, params: tuple[dict[str, str] | None, 
     state = _states.setdefault(name, _FeedState())
     with state.lock:
         robots = _cached_robots(url, state)
-    if not all(robots.can_fetch(USER_AGENT, str(httpx.URL(url, params=query)) if query else url) for query in params):
+    if not all(robots.allows(str(httpx.URL(url, params=query)) if query else url) for query in params):
         raise PermissionError("robots.txt disallows feed")
 
 
-def _cached_robots(url: str, state: _FeedState) -> RobotFileParser:
+def _cached_robots(url: str, state: _FeedState) -> RobotsRules:
     if state.robots is None or monotonic() >= state.robots_until:
         origin = urlsplit(url)
         response = download_feed(f"{origin.scheme}://{origin.netloc}/robots.txt")
-        robots = RobotFileParser()
         if response.status_code in (404, 410):
-            robots.parse([])
+            robots = RobotsRules(())
         else:
             response.raise_for_status()
             if "html" in response.headers.get("content-type", "").lower():
                 raise ValueError("Unexpected public feed robots response")
-            robots.parse(response.text.splitlines())
+            robots = RobotsRules.parse(response.text, USER_AGENT)
         state.robots = robots
         state.robots_until = monotonic() + ROBOTS_REFRESH
     return state.robots

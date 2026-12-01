@@ -252,8 +252,8 @@ def test_custom_article_kept_without_unusable_link(link, expected):
 
 
 def test_custom_feed_checks_cached_robots_before_download(monkeypatch):
-    feed, = _custom_feeds("Desk|https://example.org/news")
-    robots = Mock(return_value=httpx.Response(200, text="User-agent: *\nDisallow: /news",
+    feed, = _custom_feeds("Desk|https://example.org/feeds/rss.xml")
+    robots = Mock(return_value=httpx.Response(200, text="User-agent: *\nAllow: /\nDisallow: /feeds/*",
                                                request=httpx.Request("GET", "https://example.org/robots.txt")))
     fetch = Mock()
     monkeypatch.setattr(public_feeds, "download_feed", robots)
