@@ -961,7 +961,8 @@ class NewsStore:
         return {
             "id": row["id"], "title": title or pending_title, "title_original": title_original,
             "summary": "" if community else row["summary"] or "", "source_name": source_name,
-            "source_display": _source_display(source_name), "source_type": "social" if community else row["source_type"],
+            "source_display": (source_name if row["source_type"] == "custom_rss" else _source_display(source_name)),
+            "source_type": "social" if community else row["source_type"],
             "source_url": row["source_url"],
             "related_sources": public_related_sources(row),
             "author": None if community else row["author"], "published_at": row["published_at"], "scored_at": row["scored_at"],

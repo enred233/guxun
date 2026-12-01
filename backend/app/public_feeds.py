@@ -198,9 +198,17 @@ def download_feed(url: str, params: dict[str, str] | None = None) -> httpx.Respo
         return httpx.Response(response.status_code, headers=headers, content=b"".join(chunks), request=response.request)
 
 
-def _robots_allow(feed: PublicFeed, state: _FeedState) -> bool:
+def check_feed_robots(name: str, url: str, params: tuple[dict[str, str] | None, ...] = (None,)) -> None:
+    state = _states.setdefault(name, _FeedState())
+    with state.lock:
+        robots = _cached_robots(url, state)
+    if not all(robots.can_fetch(USER_AGENT, str(httpx.URL(url, params=query)) if query else url) for query in params):
+        raise PermissionError("robots.txt disallows feed")
+
+
+def _cached_robots(url: str, state: _FeedState) -> RobotFileParser:
     if state.robots is None or monotonic() >= state.robots_until:
-        origin = urlsplit(feed.url)
+        origin = urlsplit(url)
         response = download_feed(f"{origin.scheme}://{origin.netloc}/robots.txt")
         robots = RobotFileParser()
         if response.status_code in (404, 410):
@@ -212,10 +220,10 @@ def _robots_allow(feed: PublicFeed, state: _FeedState) -> bool:
             robots.parse(response.text.splitlines())
         state.robots = robots
         state.robots_until = monotonic() + ROBOTS_REFRESH
-    return all(state.robots.can_fetch(USER_AGENT, str(httpx.URL(feed.url, params=params))) for params in feed.params)
+    return state.robots
 
 
-def _retry_after(response: httpx.Response) -> float:
+def retry_after(response: httpx.Response) -> float:
     value = response.headers.get("Retry-After", "")
     if value.isascii() and value.isdecimal() and len(value) < 10:
         return float(value)
@@ -240,8 +248,7 @@ def collect_public_feed(feed: PublicFeed) -> list[RawNews] | None:
         state.next_poll = monotonic() + POLL_INTERVAL
         state.restricted = False
     try:
-        if not _robots_allow(feed, state):
-            raise PermissionError("robots.txt disallows feed")
+        check_feed_robots(feed.name, feed.url, feed.params)
         entries = []
         for params in feed.params:
             response = download_feed(feed.url, params)
@@ -254,7 +261,7 @@ def collect_public_feed(feed: PublicFeed) -> list[RawNews] | None:
         response = exc.response if isinstance(exc, httpx.HTTPStatusError) else None
         blocked = response is not None and response.status_code in (401, 403, 429, 503)
         if blocked or isinstance(exc, PermissionError):
-            delay = max(COOLDOWN, _retry_after(response) if response is not None else 0)
+            delay = max(COOLDOWN, retry_after(response) if response is not None else 0)
             with state.lock:
                 state.next_poll = monotonic() + delay
                 state.restricted = True

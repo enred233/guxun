@@ -9,6 +9,7 @@ from concurrent.futures import Future, ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 from time import monotonic
 from typing import Any, Callable
+from urllib.parse import urljoin, urlsplit
 from zoneinfo import ZoneInfo
 
 import feedparser
@@ -20,7 +21,10 @@ from .db import Database
 from .eastmoney import EastmoneyCircuitOpen, EastmoneyClient, akshare_spacing, eastmoney_client
 from .flash_feeds import FLASH_URLS, flash_rows
 from .flash_pool import FlashPool
-from .public_feeds import COLLECTION_TIMEOUT, PUBLIC_FEEDS, USER_AGENT, collect_public_feed, download_feed, public_cooldown
+from .public_feeds import (
+    COLLECTION_TIMEOUT, PUBLIC_FEEDS, USER_AGENT, check_feed_robots, collect_public_feed, download_feed,
+    public_cooldown, retry_after,
+)
 from .timeutil import utc_now
 
 logger = logging.getLogger(__name__)
@@ -76,7 +80,23 @@ def _feed_datetime(entry: dict[str, Any]) -> datetime:
     return utc_now()
 
 
-def parse_rss(content: bytes | str, source_name: str, instrument_hints: list[str] | None = None, source_type: str = "media") -> list[RawNews]:
+def _article_url(base_url: str, link: str | None) -> str | None:
+    if not link or not link.strip():
+        return None
+    try:
+        url = urljoin(base_url, link.strip())
+        parsed = urlsplit(url)
+        # Accessing port also rejects malformed or out-of-range explicit ports.
+        if (parsed.scheme in {"http", "https"} and parsed.hostname and parsed.port != 0
+                and not any(c.isspace() for c in parsed.netloc)):
+            return url
+    except ValueError:
+        pass
+    return None
+
+
+def parse_rss(content: bytes | str, source_name: str, instrument_hints: list[str] | None = None,
+              source_type: str = "media", *, base_url: str | None = None, source_id: str | None = None) -> list[RawNews]:
     feed = feedparser.parse(content)
     if not feed.version and not feed.entries:
         raise ValueError("Response does not contain a recognized news feed")
@@ -85,12 +105,13 @@ def parse_rss(content: bytes | str, source_name: str, instrument_hints: list[str
         title = clean_html(entry.get("title"))
         if not title:
             continue
-        url = entry.get("link")
+        url = _article_url(base_url, entry.get("link")) if base_url else entry.get("link")
         items.append(RawNews(
-            id=make_news_id(source_name, url, title), title=title,
+            id=make_news_id(source_id or source_name, url, title), title=title,
             summary=clean_html(entry.get("summary") or entry.get("description"))[:4000],
             source_name=source_name, source_url=url, author=entry.get("author"),
-            published_at=_feed_datetime(entry), source_type=source_type, lang="en" if source_name != "Google News 中文传闻" else "zh",
+            published_at=_feed_datetime(entry), source_type=source_type,
+            lang="zh" if source_type == "media" and source_name == "Google News 中文传闻" else "en",
             instrument_hints=instrument_hints or [],
         ))
     return items
@@ -222,9 +243,10 @@ def _finnhub(symbol: str, api_key: str) -> list[RawNews]:
 
 
 def _collect_custom_feed(feed: CustomFeed) -> list[RawNews]:
+    check_feed_robots(feed.source_id, feed.url)
     response = download_feed(feed.url)
     response.raise_for_status()
-    return parse_rss(response.content, feed.name)
+    return parse_rss(response.content, feed.name, source_type="custom_rss", base_url=feed.url, source_id=feed.source_id)
 
 
 def _regular_tasks(watchlist: list[dict[str, Any]], finnhub_api_key: str) -> dict[str, Callable]:
@@ -326,6 +348,8 @@ def collect_news(
             if name.startswith(("东方财富个股新闻:", "东方财富公告:")):
                 provider = eastmoney_client
             delay = max(0, provider.open_until - provider.clock()) if provider else public_cooldown(name)
+            if isinstance(exc, httpx.HTTPStatusError) and exc.response.status_code in (429, 503):
+                delay = max(delay, retry_after(exc.response))
             db.record_source_error(name, exc, retry_after=delay)
         if record_error is not None:
             record_error(name)

@@ -38,7 +38,7 @@ _INSTRUCTIONS = """你为股票新闻信息流标注影响方向和不确定性�
 
 def _prompt_summary(item: RawNews) -> str:
     text = without_corroboration(item.summary)
-    return text if item.source_name in FLASH_SOURCES else text[:400]
+    return text if item.source_type == "media" and item.source_name in FLASH_SOURCES else text[:400]
 
 
 def build_prompt(
@@ -55,7 +55,7 @@ def build_prompt(
                 "id": item.id,
                 "title": item.title,
                 "summary": _prompt_summary(item),
-                "source_name": item.source_name,
+                "source_name": "custom_rss" if item.source_type == "custom_rss" else item.source_name,
                 "source_type": item.source_type,
                 "published_at": item.published_at.isoformat(),
                 "lang": item.lang,

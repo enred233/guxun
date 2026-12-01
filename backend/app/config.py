@@ -120,7 +120,7 @@ class Settings:
         enabled = {"fast": self.enable_cn_flash_feeds, "regular": self.enable_global_rss_feeds,
                    "community": self.enable_community_feeds}
         intervals = {group: seconds for group, seconds in self.ingest_intervals.items() if enabled[group]}
-        if self.custom_rss_feeds:
+        if self.enabled_custom_feeds:
             intervals["custom"] = self.ingest_interval_sec
         return intervals
 

@@ -98,7 +98,7 @@ def _normalize(item: RawNews) -> RawNews:
         id=_text(getattr(item, "id", None)), title=_text(getattr(item, "title", None)),
         summary=_text(getattr(item, "summary", None)),
         source_name=_text(getattr(item, "source_name", None)), published_at=published_at,
-        source_type=source_type if source_type in ("official", "media", "aggregator", "social") else "media",
+        source_type=source_type if source_type in ("official", "media", "aggregator", "social", "custom_rss") else "media",
         lang="en" if getattr(item, "lang", None) == "en" else "zh",
         source_url=_text(getattr(item, "source_url", None)) or None,
         author=_text(getattr(item, "author", None)) or None,

@@ -696,6 +696,8 @@ def same_event(
 
 
 def source_credibility(source_type: str, source_name: str) -> int:
+    if source_type == "custom_rss":
+        return 75
     if source_type == "official":
         return 100
     if source_type == "social":
@@ -710,7 +712,7 @@ def source_credibility(source_type: str, source_name: str) -> int:
 
 
 def is_community_source(source_type: str | None, source_name: str | None) -> bool:
-    return source_type == "social" or (source_name or "").casefold().startswith("reddit r/")
+    return source_type == "social" or (source_type != "custom_rss" and (source_name or "").casefold().startswith("reddit r/"))
 
 
 def related_source(row: Any) -> dict[str, Any]:
@@ -721,6 +723,8 @@ def related_source(row: Any) -> dict[str, Any]:
     }
     if is_community_source(row["source_type"], row["source_name"]):
         source["source_type"] = "social"
+    elif row["source_type"] == "custom_rss":
+        source["source_type"] = "custom_rss"
     return source
 
 
@@ -751,18 +755,22 @@ def _publisher(source_name: str) -> str:
     return name
 
 
-def _other_publishers(primary_name: str, sources: list[dict[str, Any]]) -> set[str]:
+def _other_publishers(primary: Any, sources: list[dict[str, Any]]) -> set[str]:
+    # An operator label cannot establish whether two reports have independent publishers.
+    if primary["source_type"] == "custom_rss":
+        return set()
     publishers = {
         _publisher(source.get("source_name", "")) for source in sources
-        if not source.get("rumor_origin") and not is_community_source(source.get("source_type"), source.get("source_name", ""))
+        if not source.get("rumor_origin") and source.get("source_type") != "custom_rss"
+        and not is_community_source(source.get("source_type"), source.get("source_name", ""))
     }
-    return publishers - {_publisher(primary_name), ""}
+    return publishers - {_publisher(primary["source_name"]), ""}
 
 
 def corroborating_source_count(row: Any) -> int:
     if is_community_source(row["source_type"], row["source_name"]):
         return 0
-    return len(_other_publishers(row["source_name"], _related(row)))
+    return len(_other_publishers(row, _related(row)))
 
 
 def _recent_community_posts(row: Any, sources: list[dict[str, Any]]) -> dict[tuple[str, str], datetime]:
@@ -934,7 +942,7 @@ def merge_cluster(
         scored_at = None
     if (rescore and scored_at and is_current_model_version(primary["model_version"])
             and utc_now() - parse_datetime(primary["published_at"]) <= timedelta(hours=48)):
-        supported_by = len(_other_publishers(primary["source_name"], sources))
+        supported_by = len(_other_publishers(primary, sources))
         if (summary != (primary["summary"] or "") or scoring_text != primary["cluster_scoring_summary"]
                 or supported_by != corroborating_source_count(primary)):
             scored_at = None

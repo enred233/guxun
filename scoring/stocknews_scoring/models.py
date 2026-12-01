@@ -13,7 +13,7 @@ from .claims import ClaimAssessment
 Market = Literal["A", "HK", "US"]
 Signal = Literal["利好", "利空", "观望"]
 Verification = Literal["official", "news", "unverified"]
-SourceType = Literal["official", "media", "aggregator", "social"]
+SourceType = Literal["official", "media", "aggregator", "social", "custom_rss"]
 FLASH_SOURCES = frozenset({"新浪全球快讯", "东方财富全球快讯", "财联社电报"})
 
 

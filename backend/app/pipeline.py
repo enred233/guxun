@@ -114,12 +114,13 @@ class IngestionService:
                 if not lock.acquire(blocking=False):
                     return {"added": 0, "duplicates": 0, "skipped": 1}
                 acquired.append(lock)
-            collected, _ = collect_news(
+            collected, successes = collect_news(
                 self.db.list_watchlist() if "regular" in groups else [], self.settings.finnhub_api_key,
                 group=group, db=self.db, settings=self.settings,
             )
             added, duplicates = self.news.add_many(collected)
-            self.db.set_meta("last_ingest_at", isoformat(utc_now()) or "")
+            if successes:
+                self.db.set_meta("last_ingest_at", isoformat(utc_now()) or "")
             return {"added": added, "duplicates": duplicates, "skipped": 0}
         except Exception as exc:
             logger.exception("Ingestion pipeline failed: %s", exc)

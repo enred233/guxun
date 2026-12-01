@@ -1,16 +1,26 @@
 from contextlib import contextmanager
 from dataclasses import replace
+from datetime import timedelta
 from unittest.mock import Mock
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
+from stocknews_scoring import Scorer
 
 from app import collectors, public_feeds
 from app.config import _custom_feeds, get_settings
+from app.db import Database
 from app.main import create_app
+from app.news_store import NewsStore
 from app.pipeline import BackendScheduler, IngestionService
+from app.timeutil import parse_datetime, utc_now
 from conftest import settings_for
+
+
+@pytest.fixture(autouse=True)
+def isolated_feed_states(monkeypatch):
+    monkeypatch.setattr(public_feeds, "_states", {})
 
 
 def test_pipe_trims_names_and_normalizes_urls():
@@ -82,6 +92,8 @@ def test_failed_feed_is_isolated(failure, db, tmp_path, monkeypatch, caplog):
         assert timeout == public_feeds.REQUEST_TIMEOUT
         status = 200
         body = b'<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>Markets open</title></entry></feed>'
+        if url.endswith("/robots.txt"):
+            body = b"User-agent: *\nAllow: /"
         if url == feeds[0].url:
             if failure == "timeout":
                 raise httpx.ReadTimeout("fixture")
@@ -99,3 +111,78 @@ def test_failed_feed_is_isolated(failure, db, tmp_path, monkeypatch, caplog):
     assert health[feeds[1].source_id]["status"] == "ok"
     assert health[feeds[0].source_id]["error_count"] == 1
     assert feeds[0].source_id in caplog.text
+
+
+@pytest.mark.parametrize("label", ["Desk", "Company Press Releases", "证监会公告", "上海证券交易所", "Reddit r/stocks"])
+def test_custom_label_is_display_only(db, monkeypatch, label):
+    feed, = _custom_feeds(f"{label}|https://example.org/feeds/daily.xml")
+    xml = b'<rss version="2.0"><channel><item><title>Markets open</title></item></channel></rss>'
+    monkeypatch.setattr(collectors, "check_feed_robots", Mock())
+    monkeypatch.setattr(collectors, "download_feed", lambda url: httpx.Response(
+        200, content=xml, request=httpx.Request("GET", url)))
+    store = NewsStore(db)
+    store.add_many(collectors._collect_custom_feed(feed))
+    item, = store.unscored()
+    assert item.source_name == label and item.source_type == "custom_rss"
+    score, = Scorer(llm="heuristic").score_batch([item])
+    assert (score.verification_status, score.breakdown.source_cred) == ("news", 0.6)
+
+
+@pytest.mark.parametrize(("link", "expected"), [
+    ("/news/story", "https://example.org/news/story"), ("story", "https://example.org/feeds/story"),
+    ("https://publisher.example/article", "https://publisher.example/article"),
+    ("mailto:desk", None), ("file:///news/story", None), ("", None),
+])
+def test_custom_article_kept_without_unusable_link(link, expected):
+    xml = f'<feed xmlns="http://www.w3.org/2005/Atom"><entry><title>News</title><link href="{link}"/></entry></feed>'
+    item, = collectors.parse_rss(xml, "Desk", source_type="custom_rss", base_url="https://example.org/feeds/rss")
+    assert item.source_url == expected
+
+
+def test_custom_feed_checks_cached_robots_before_download(monkeypatch):
+    feed, = _custom_feeds("Desk|https://example.org/news")
+    robots = Mock(return_value=httpx.Response(200, text="User-agent: *\nDisallow: /news",
+                                               request=httpx.Request("GET", "https://example.org/robots.txt")))
+    fetch = Mock()
+    monkeypatch.setattr(public_feeds, "download_feed", robots)
+    monkeypatch.setattr(collectors, "download_feed", fetch)
+    for _ in range(2):
+        with pytest.raises(PermissionError):
+            collectors._collect_custom_feed(feed)
+    robots.assert_called_once_with("https://example.org/robots.txt")
+    fetch.assert_not_called()
+
+
+@pytest.mark.parametrize("status", [429, 503])
+def test_custom_retry_after_survives_restart(db, tmp_path, monkeypatch, status):
+    feed, = _custom_feeds("Desk|https://example.org/feed")
+    settings = replace(settings_for(tmp_path), custom_rss_feeds=(feed,))
+    monkeypatch.setattr(collectors, "check_feed_robots", Mock())
+    fetch = Mock(return_value=httpx.Response(status, headers={"Retry-After": "7200"},
+                                             request=httpx.Request("GET", feed.url)))
+    monkeypatch.setattr(collectors, "download_feed", fetch)
+    start = utc_now()
+    assert collectors.collect_news([], group="custom", settings=settings, db=db) == ([], [])
+    reopened = Database(db.path)
+    deadline = parse_datetime(reopened.source_health()[feed.source_id]["cooldown_until"])
+    assert deadline >= start + timedelta(seconds=7199)
+    assert collectors.collect_news([], group="custom", settings=settings, db=reopened) == ([], [])
+    service = IngestionService(reopened, Mock(), settings)
+    service.collect("custom")
+    assert reopened.get_meta("last_ingest_at") is None
+    fetch.assert_called_once_with(feed.url)
+
+
+@pytest.mark.parametrize("configured", ["", "Desk|https://example.org/feed"])
+def test_no_enabled_feeds_skips_ingest(db, tmp_path, monkeypatch, configured):
+    settings = replace(settings_for(tmp_path), enable_cn_flash_feeds=False, enable_global_rss_feeds=False,
+                       enable_community_feeds=False, custom_rss_feeds=_custom_feeds(configured),
+                       disabled_news_sources=frozenset({"desk"}))
+    service = IngestionService(db, Mock(), settings)
+    scheduler = BackendScheduler(db, service)
+    monkeypatch.setattr(scheduler.scheduler, "start", lambda: None)
+    scheduler.start()
+    assert settings.enabled_ingest_intervals == {}
+    assert scheduler.scheduler.get_job("news-ingestion-custom") is None
+    assert service.collect()["skipped"] == service.collect("custom")["skipped"] == 1
+    assert db.get_meta("last_ingest_at") is None

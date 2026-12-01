@@ -656,6 +656,8 @@ def _source_by_url(source_url: str | None) -> float | None:
 
 
 def _source_base(news: RawNews) -> float:
+    if news.source_type == "custom_rss":
+        return 0.6
     if news.source_type == "social":
         return 0.25
     source = _text(news.source_name)
