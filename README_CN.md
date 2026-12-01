@@ -47,6 +47,8 @@ flowchart LR
    curl http://127.0.0.1:8000/v1/health
    ```
 
+   如需使用预构建镜像，将 `docker-compose.yml` 中的 `build: .` 替换为 `image: ghcr.io/enred233/guxun:latest`。依次运行 `docker compose pull` 和 `docker compose up -d --wait`，继续使用同一份 `.env` 和数据目录。要固定版本，可使用 `ghcr.io/enred233/guxun:v1.2.0`。
+
    在运行后端的电脑上打开[状态页](http://127.0.0.1:8000/)，可查看服务健康状态和 Android 连接步骤。公开页面不会显示密钥或令牌。需要查看评分器、数据源和存储诊断时，可在页面输入令牌，页面通过 `X-Api-Token` 请求头访问 `/v1/diagnostics`。
 
 3. 安装 [最新的开源 APK](https://github.com/enred233/guxun/releases/latest)，或用 `deploy/build-oss-apk.sh` / `deploy/build-oss-apk.ps1` 自行编译。v1.1.0 构建的应用版本为 1.1.0（versionCode 22），公开 APK 使用 CI 调试签名，供自行安装。从 v1.0.0 升级前，请先导出自选备份 JSON。如果 CI 签名证书不同，Android 会拒绝覆盖安装。此时请卸载旧版、安装新版，再导入 JSON。卸载会清除本地设置和缓存，除非此前已另行备份。

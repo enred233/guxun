@@ -19,6 +19,8 @@ docker compose up -d --build --wait
 curl http://127.0.0.1:8000/v1/health
 ```
 
+To deploy a prebuilt image, switch from `build` to the commented `image` entry in `docker-compose.yml`. Choose `latest` or a release tag such as `v1.2.0`, then run `docker compose pull` and `docker compose up -d --wait`.
+
 The database and LLM usage ledger are persisted under `./data`. To apply changes to `.env`, run `docker compose up -d` again.
 
 ## Linux with systemd

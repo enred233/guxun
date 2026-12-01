@@ -1,6 +1,9 @@
 services:
   backend:
+    # For a prebuilt image, comment out build and uncomment image below.
+    # Pin a release tag such as v1.2.0 for reproducible deployments.
     build: .
+    # image: ghcr.io/enred233/guxun:latest
     env_file: .env
     ports:
       - "8000:8000"

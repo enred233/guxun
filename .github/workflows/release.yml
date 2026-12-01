@@ -29,6 +29,36 @@ jobs:
       - name: Run pytest
         run: python -m pytest -q scoring/tests backend/tests
 
+  docker-release:
+    needs: backend
+    runs-on: ubuntu-latest
+    if: ${{ !github.event.deleted }}
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/enred233/guxun
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build tagged image
+        shell: bash
+        run: |
+          docker build --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            -t "$IMAGE:${GITHUB_REF_NAME,,}" -t "$IMAGE:latest" .
+      - name: Publish image to GHCR
+        shell: bash
+        env:
+          GHCR_TOKEN: ${{ github.token }}
+          DOCKER_CONFIG: ${{ runner.temp }}/ghcr
+        run: |
+          set -euo pipefail
+          trap 'docker logout ghcr.io' EXIT
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          docker push "$IMAGE:${GITHUB_REF_NAME,,}"
+          docker push "$IMAGE:latest"
+
   android:
     runs-on: ubuntu-latest
     if: ${{ !github.event.deleted }}

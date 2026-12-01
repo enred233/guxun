@@ -47,6 +47,8 @@ flowchart LR
    curl http://127.0.0.1:8000/v1/health
    ```
 
+   To use a prebuilt release, replace `build: .` in `docker-compose.yml` with `image: ghcr.io/enred233/guxun:latest`. Run `docker compose pull` and then `docker compose up -d --wait` with the same `.env` and data directory. To pin a version, use `ghcr.io/enred233/guxun:v1.2.0`.
+
    Open [the status page](http://127.0.0.1:8000/) on the server host to check health and see the Android connection steps. The public page shows no secrets. For live scorer, source, and storage diagnostics, enter your token on the page. It sends the token to `/v1/diagnostics` in the `X-Api-Token` header.
 
 3. Install the [latest OSS APK](https://github.com/enred233/guxun/releases/latest), or build from source with `deploy/build-oss-apk.sh` / `deploy/build-oss-apk.ps1`. The v1.1.0 build reports Android version 1.1.0 (versionCode 22) and uses a CI debug signature for sideloading. Before upgrading from v1.0.0, export your watchlist JSON. If the CI signing certificate differs, Android will reject the in-place update. In that case, uninstall v1.0.0, install the new APK, and import the JSON. Uninstalling erases local settings and cache unless you backed them up separately.
