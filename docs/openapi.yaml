@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Stock News App API
-  version: 1.1.0
+  version: 1.2.0
   summary: 个人自用的自选行情与新闻影响排序 API
   description: |
     MVP 契约草案。覆盖内地投资者可交易的 A 股、港股通、美股。

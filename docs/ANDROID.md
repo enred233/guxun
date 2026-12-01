@@ -21,7 +21,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Android build or verification failed' }
 ```
 
 - Debug APK 在 `android/app/build/outputs/apk/debug/app-debug.apk`。
-- 当前客户端版本为 1.1.0（versionCode 22），「我的 → 关于股讯」读取构建版本号。公开仓库的发行版使用 `deploy/build-oss-apk.ps1` 或 `deploy/build-oss-apk.sh` 构建，不内置服务器地址和令牌。
+- 当前客户端版本为 1.2.0（versionCode 23），「我的 → 关于股讯」读取构建版本号。公开仓库的发行版使用 `deploy/build-oss-apk.ps1` 或 `deploy/build-oss-apk.sh` 构建，不内置服务器地址和令牌。
 - Release 使用 `proguard-android-optimize.txt`，开启 R8 和资源缩减。Retrofit 和 kotlinx.serialization 沿用依赖自带的规则。
 - JVM 测试报告在 `android/app/build/reports/tests/testDebugUnitTest/index.html`。产品截图在 `android/screenshots/`。
 

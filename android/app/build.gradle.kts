@@ -27,8 +27,8 @@ android {
         applicationId = "com.yupan.stocknews"
         minSdk = 26
         targetSdk = 37
-        versionCode = 22
-        versionName = "1.1.0"
+        versionCode = 23
+        versionName = "1.2.0"
         // OSS builds must leave server hosts and tokens empty.
         buildConfigField("String", "DISCOVERY_URL", configString("discoveryUrl"))
         buildConfigField("String", "DEFAULT_SERVER_URL", configString("serverUrl"))

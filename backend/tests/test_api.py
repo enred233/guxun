@@ -5,6 +5,7 @@ from pathlib import Path
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app import __version__
 from app.db import Database
 from app.history import HistoryService
 from app.main import create_app
@@ -51,7 +52,7 @@ def test_authenticated_server_info_reports_persisted_source_status(db: Database,
         response = client.get("/v1/server-info", headers={"X-Api-Token": "test-token"})
         assert response.status_code == 200
         info = response.json()
-        assert info["version"] == "1.1.0"
+        assert info["version"] == __version__
         assert info["scorer"] == "heuristic"
         assert info["scorer_cooldown_seconds"] == 0
         assert info["rescore_queue_length"] == info["translation_queue_length"] == info["news_count_24h"] == 0
@@ -149,7 +150,7 @@ def test_empty_database_loads_seed_and_openapi_has_all_paths(tmp_path: Path) -> 
             "/v1/server-info", "/v1/diagnostics", "/v1/news", "/v1/news/{news_id}",
             "/v1/market-mood", "/v1/signal-stats", "/v1/news/alerts", "/v1/digest",
         }
-        assert schema["info"]["version"] == "1.1.0"
+        assert schema["info"]["version"] == __version__
         diagnostics = schema["paths"]["/v1/diagnostics"]["get"]["responses"]
         assert diagnostics["200"]["content"]["application/json"]["schema"] == {"$ref": "#/components/schemas/Diagnostics"}
         assert diagnostics["401"]["content"]["application/json"]["schema"] == {"$ref": "#/components/schemas/Error"}
