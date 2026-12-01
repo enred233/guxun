@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-base="{{base}}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -11,7 +11,7 @@
     <header><strong>GuXun <span lang="zh-CN">股讯</span></strong><span>后端 v{{version}}</span></header>
     <h1>服务状态</h1>
     <p class="health" id="health" role="status">正在检查服务…</p>
-    <noscript>启用 JavaScript 可查看实时状态和诊断。也可直接访问 <a href="/v1/health">健康检查</a>。</noscript>
+    <noscript>启用 JavaScript 可查看实时状态和诊断。也可直接访问 <a href="{{base}}/v1/health">健康检查</a>。</noscript>
     <section>
       <h2>连接 Android 应用</h2>
       <ol>

@@ -1,14 +1,15 @@
 "use strict";
 
+const base = document.documentElement.dataset.base || "";
 const byId = id => document.getElementById(id);
 const requestOptions = {cache: "no-store", credentials: "omit", redirect: "error"};
-byId("origin").textContent = location.origin;
+byId("origin").textContent = location.origin + base;
 
 async function checkHealth() {
   const indicator = byId("health");
   let ok = false;
   try {
-    const response = await fetch("/v1/health", {...requestOptions, signal: AbortSignal.timeout(10000)});
+    const response = await fetch(base + "/v1/health", {...requestOptions, signal: AbortSignal.timeout(10000)});
     ok = response.ok && (await response.json()).status === "ok";
   } catch { /* Leave the indicator in the unavailable state. */ }
   indicator.textContent = ok ? "服务正常" : "无法确认服务状态";
@@ -98,7 +99,7 @@ form.addEventListener("submit", async event => {
   const message = byId("message");
   message.textContent = "读取诊断中…";
   try {
-    const response = await fetch("/v1/diagnostics", {
+    const response = await fetch(base + "/v1/diagnostics", {
       ...requestOptions, headers: {"X-Api-Token": token}, signal: AbortSignal.timeout(15000),
     });
     if (response.status === 401) message.textContent = "验证失败，请核对服务端配置的令牌。";
