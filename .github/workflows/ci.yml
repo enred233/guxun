@@ -53,3 +53,41 @@ jobs:
       - uses: actions/checkout@v7
       - name: Build backend image
         run: docker build -t guxun-backend:ci .
+      - name: Start backend
+        run: |
+          docker run -d --name guxun-smoke --pull=never -p 127.0.0.1:8000:8000 \
+            -e API_TOKEN=ci-smoke-token -e SCORER=heuristic \
+            -e ENABLE_CN_FLASH_FEEDS=false -e ENABLE_GLOBAL_RSS_FEEDS=false \
+            -e ENABLE_COMMUNITY_FEEDS=false -e DISABLED_QUOTE_PROVIDERS=tencent,sina,yahoo,eastmoney,finnhub \
+            guxun-backend:ci
+      - name: Check public dashboard and protected diagnostics
+        working-directory: ${{ runner.temp }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          base=http://127.0.0.1:8000
+          request() { curl --silent --show-error --max-time 5 "$@"; }
+          for attempt in {1..30}; do
+            status=$(request -o /dev/null -w '%{http_code}' "$base/v1/health") || status=000
+            if [[ $status == 200 ]]; then break; fi
+            sleep 1
+          done
+          [[ $status == 200 ]] || { echo "Health check timed out (HTTP $status)"; exit 1; }
+
+          page=$(request -o dashboard.html -w '%{http_code} %{content_type}' "$base/")
+          [[ $page == '200 text/html'* ]]
+          grep -Fq '<title>GuXun 股讯 · 服务状态</title>' dashboard.html
+          if grep -Fq 'ci-smoke-token' dashboard.html; then
+            echo 'Public dashboard exposed the smoke test token'
+            exit 1
+          fi
+          [[ $(request -o /dev/null -w '%{http_code}' "$base/v1/diagnostics") == 401 ]]
+          status=$(request -H 'X-Api-Token: ci-smoke-token' -o diagnostics.json -w '%{http_code}' "$base/v1/diagnostics")
+          [[ $status == 200 ]]
+          jq -e '(.version | type == "string" and length > 0) and .scorer.preferred_provider == "heuristic"' diagnostics.json
+      - name: Show backend logs on failure
+        if: failure()
+        run: docker logs guxun-smoke
+      - name: Remove smoke container
+        if: always()
+        run: docker rm -f guxun-smoke
