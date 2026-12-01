@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field
+from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, JsonValue
 
 Market = Literal["A", "HK", "US"]
 Signal = Literal["利好", "利空", "观望"]
@@ -62,16 +62,18 @@ class WatchlistResponse(BaseModel):
     items: list[WatchlistItem]
 
 
-class WatchlistImportEntry(BaseModel):
-    instrument_id: str
-
-
 class WatchlistImportRequest(BaseModel):
-    items: list[WatchlistImportEntry] = Field(max_length=200)
+    items: list[JsonValue] = Field(max_length=200, description="Each entry should contain a string instrument_id.")
+
+    def instrument_ids(self) -> list[str | None]:
+        ids = [item.get("instrument_id") if isinstance(item, dict) else None for item in self.items]
+        return [value if isinstance(value, str) and value.strip() else None for value in ids]
 
 
-class InvalidWatchlistEntry(WatchlistImportEntry):
-    error: Literal["not_found", "not_stock_connect", "not_tradable"]
+class InvalidWatchlistEntry(BaseModel):
+    position: int = Field(ge=0, description="Zero-based index in the submitted items.")
+    instrument_id: str | None
+    error: Literal["invalid_id", "not_found", "not_stock_connect", "not_tradable"]
 
 
 class WatchlistImportResponse(WatchlistResponse):

@@ -238,7 +238,7 @@ def create_app(
     @app.post("/v1/watchlist/import", response_model=WatchlistImportResponse, tags=["watchlist"],
               responses={401: {"model": Error}, 422: {"model": Error}})
     def import_watchlist(body: WatchlistImportRequest) -> dict:
-        return database.import_watchlist([entry.instrument_id for entry in body.items])
+        return database.import_watchlist(body.instrument_ids())
 
     @app.delete("/v1/watchlist/items/{instrument_id}", status_code=204, tags=["watchlist"])
     def remove_watchlist_item(instrument_id: str) -> Response:

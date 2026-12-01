@@ -173,7 +173,7 @@ paths:
     post:
       tags: [watchlist]
       summary: 批量合并自选，按目录核验标的
-      description: 与其他自选接口使用相同的令牌配置。每批 0 至 200 项。
+      description: 与其他自选接口使用相同的令牌配置。每批 0 至 200 项。逐项校验，单项格式错误不影响其他项。
       operationId: importWatchlist
       requestBody:
         required: true
@@ -187,10 +187,8 @@ paths:
                   type: array
                   maxItems: 200
                   items:
-                    type: object
-                    required: [instrument_id]
-                    properties:
-                      instrument_id: {type: string}
+                    description: 有效项是包含非空字符串 instrument_id 的对象。其他 JSON 值记作 invalid_id。
+                    examples: [{instrument_id: "000001.SZ"}]
       responses:
         "200":
           description: 有效项在同一事务内合并。重复导入安全。
@@ -746,10 +744,11 @@ components:
           description: 每个无效输入的标的 ID 和原因，按输入顺序
           items:
             type: object
-            required: [instrument_id, error]
+            required: [position, instrument_id, error]
             properties:
-              instrument_id: {type: string}
-              error: {type: string, enum: [not_found, not_stock_connect, not_tradable]}
+              position: {type: integer, minimum: 0, description: 在输入数组中的下标（从 0 开始）}
+              instrument_id: {type: [string, "null"]}
+              error: {type: string, enum: [invalid_id, not_found, not_stock_connect, not_tradable]}
         items:
           type: array
           description: 本批所有有效标的（含原有项），按首次出现顺序去重，名称取自服务端目录

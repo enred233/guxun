@@ -1,5 +1,7 @@
 package com.yupan.stocknews.data
 
+import java.io.File
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -10,13 +12,17 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.Assert.assertEquals
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 
 class WatchlistImportApiTest {
+    @get:Rule val folder = TemporaryFolder()
+
     private fun stock(symbol: String) =
         Instrument("$symbol.US", Market.US, "NASDAQ", symbol, Currency.USD, true)
 
-    private fun plan(stocks: List<Instrument>) = parseWatchlistImport(exportWatchlist(stocks), emptySet())
+    private fun plan(stocks: List<Instrument>) = parseWatchlistImport(exportWatchlist(stocks))
     private fun row(stock: Instrument) = WatchlistItem(stock.id, "2026-12-01T00:00:00Z", stock)
 
     private fun api(respond: (Request) -> Pair<Int, String>): StockApi {
@@ -27,6 +33,27 @@ class WatchlistImportApiTest {
                 .header("Retry-After", "75").body(json.toResponseBody("application/json".toMediaType())).build()
         }.build()
         return serverApi("https://example.test/".toHttpUrl(), null, client)
+    }
+
+    @Test fun restoresCachedStockMissingFromTheSelectedServer() = runBlocking {
+        withPreferenceStore(File(folder.root, "stale.preferences_pb")) { prefs ->
+            val store = StockStore(prefs, BuiltInServers(emptyList(), "")) { emptyList() }
+            store.updateServerSettings("https://example.test", null)
+            val expected = store.settings.first()
+            val cached = stock("ONE")
+            store.addWatchlistItems(listOf(cached), expected = expected, syncedRevisions = emptySet())
+            val remote = mutableSetOf<String>()
+            val server = api { request ->
+                val json = Buffer().also { request.body!!.writeTo(it) }.readUtf8()
+                val id = wireJson.decodeFromString<WatchlistBatchRequest>(json).items.single().instrumentId
+                val added = if (remote.add(id)) 1 else 0
+                200 to wireJson.encodeToString(WatchlistBatchResponse(added, 1 - added, emptyList(), listOf(row(cached))))
+            }
+            val backup = exportWatchlist(store.watchlist.first())
+            assertEquals(WatchlistImportResult(1, 0, 0), server.restoreWatchlist(backup, store, expected))
+            assertEquals(setOf(cached.id), remote)
+            assertEquals(WatchlistImportResult(0, 1, 0), server.restoreWatchlist(backup, store, expected))
+        }
     }
 
     @Test fun usesOneBatchFor121IdsAndSavesCatalogItems() = runBlocking {

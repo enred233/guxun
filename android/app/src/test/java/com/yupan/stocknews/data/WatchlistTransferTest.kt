@@ -17,17 +17,17 @@ class WatchlistTransferTest {
 
     @Test fun versionOneRoundTripsOnlyIdentityAndNames() {
         val json = exportWatchlist(listOf(stock))
-        val parsed = parseWatchlistImport(json, emptySet())
-        assertEquals(listOf(BackupItem(stock.id, stock.symbol, stock.market, stock.nameZh, stock.nameEn)), parsed.newItems)
+        val parsed = parseWatchlistImport(json)
+        assertEquals(listOf(BackupItem(stock.id, stock.symbol, stock.market, stock.nameZh, stock.nameEn)), parsed.items)
         assertFalse(json.contains("tradable_for_mainland"))
         assertEquals("""{"version":1,"items":[]}""", exportWatchlist(emptyList()))
-        assertEquals(WatchlistImport(emptyList(), 0, 0), parseWatchlistImport(exportWatchlist(emptyList()), emptySet()))
+        assertEquals(WatchlistImport(emptyList(), 0, 0), parseWatchlistImport(exportWatchlist(emptyList())))
     }
 
     @Test fun rejectsMalformedDocumentsAndUnsupportedVersions() {
         for (bad in listOf("{", "[]", "{}", """{"version":2,"items":[]}""", """{"version":"1","items":[]}""",
             """{"version":1,"items":{}}""", """{"version":1}""")) {
-            assertThrows(DataUnavailableException::class.java) { parseWatchlistImport(bad, emptySet()) }
+            assertThrows(DataUnavailableException::class.java) { parseWatchlistImport(bad) }
         }
     }
 
@@ -35,17 +35,17 @@ class WatchlistTransferTest {
         val rows = listOf(item, "null", "7", "{}", item.replace("BRK.B.US", "BRK.B.HK"),
             item.replace("\"US\"", "\"ZZ\""), item.replace("\"BRK.B\"", "\"\""),
             item.replace("\"symbol\":\"BRK.B\",", ""))
-        val parsed = parseWatchlistImport("""{"version":1,"items":[${rows.joinToString(",")}]}""", emptySet())
-        assertEquals(listOf(stock.id), parsed.newItems.map { it.id })
+        val parsed = parseWatchlistImport("""{"version":1,"items":[${rows.joinToString(",")}]}""")
+        assertEquals(listOf(stock.id), parsed.items.map { it.id })
         assertEquals(rows.size - 1, parsed.invalid)
     }
 
-    @Test fun skipsExistingAndRepeatedIdsAndKeepsLeadingZeroes() {
+    @Test fun skipsRepeatedIdsAndKeepsLeadingZeroes() {
         val hk = """{"id":"00700.HK","symbol":"00700","market":"HK"}"""
         val a = """{"id":"000001.SZ","symbol":"000001","market":"A"}"""
-        val parsed = parseWatchlistImport("""{"version":1,"items":[$item,$hk,$hk,$a]}""", setOf(stock.id))
-        assertEquals(listOf("00700.HK", "000001.SZ"), parsed.newItems.map { it.id })
-        assertEquals(2, parsed.skipped)
+        val parsed = parseWatchlistImport("""{"version":1,"items":[$item,$hk,$hk,$a]}""")
+        assertEquals(listOf(stock.id, "00700.HK", "000001.SZ"), parsed.items.map { it.id })
+        assertEquals(1, parsed.skipped)
         assertEquals(0, parsed.invalid)
     }
 

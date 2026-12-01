@@ -446,17 +446,7 @@ class StockRepository(context: Context) {
     internal suspend fun importWatchlist(expected: AppSettings, text: String): WatchlistImportResult {
         if (expected.demoMode || expected.serverUrl.isBlank()) throw DataUnavailableException("请先连接真实服务器。")
         return watchlistSync.withLock {
-            val plan = withContext(Dispatchers.Default) {
-                parseWatchlistImport(text, watchlist.first().map(Instrument::id))
-            }
-            val pendingAtStart = store.pendingChanges().mapTo(mutableSetOf(), PendingWatchChange::revision)
-            backend {
-                api(expected).mergeWatchlist(plan, checkSettings = {
-                    store.requireImportSettings(expected)
-                }, save = { items ->
-                    store.addWatchlistItems(items, expected = expected, syncedRevisions = pendingAtStart)
-                })
-            }
+            backend { api(expected).restoreWatchlist(text, store, expected) }
         }
     }
 

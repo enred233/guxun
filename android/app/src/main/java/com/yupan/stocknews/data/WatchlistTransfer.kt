@@ -4,6 +4,8 @@ import java.time.Instant
 import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -46,9 +48,9 @@ private fun BackupItem.valid(): Boolean {
     }
 }
 
-internal data class WatchlistImport(val newItems: List<BackupItem>, val skipped: Int, val invalid: Int)
+internal data class WatchlistImport(val items: List<BackupItem>, val skipped: Int, val invalid: Int)
 
-internal fun parseWatchlistImport(text: String, existingIds: Collection<String>): WatchlistImport {
+internal fun parseWatchlistImport(text: String): WatchlistImport {
     val document = try {
         wireJson.parseToJsonElement(text) as? JsonObject
     } catch (_: SerializationException) {
@@ -57,7 +59,7 @@ internal fun parseWatchlistImport(text: String, existingIds: Collection<String>)
     if (document["version"] != JsonPrimitive(1)) throw DataUnavailableException("仅支持版本 1 的自选备份。")
     val items = document["items"] as? JsonArray ?: throw DataUnavailableException("备份缺少 items 数组。")
 
-    val seen = existingIds.toMutableSet()
+    val seen = mutableSetOf<String>()
     var skipped = 0
     var invalid = 0
     val additions = buildList {
@@ -83,7 +85,11 @@ internal data class WatchlistImportResult(val added: Int, val skipped: Int, val 
 internal data class WatchlistBatchRequest(val items: List<AddWatchlistItemRequest>)
 
 @Serializable
-internal data class InvalidWatchlistItem(@SerialName("instrument_id") val instrumentId: String, val error: String)
+internal data class InvalidWatchlistItem(
+    @SerialName("instrument_id") val instrumentId: String?,
+    val error: String,
+    val position: Int? = null,
+)
 
 @Serializable
 internal data class WatchlistBatchResponse(
@@ -106,6 +112,14 @@ private fun retryAfterMillis(header: String?): Long {
 private fun <T> Response<T>.importBody(): T {
     if (!isSuccessful) throw HttpException(this)
     return body() ?: throw DataUnavailableException("导入响应缺少标的信息。")
+}
+
+internal suspend fun StockApi.restoreWatchlist(text: String, store: StockStore, expected: AppSettings): WatchlistImportResult {
+    val plan = withContext(Dispatchers.Default) { parseWatchlistImport(text) }
+    val pendingAtStart = store.pendingChanges().mapTo(mutableSetOf(), PendingWatchChange::revision)
+    return mergeWatchlist(plan, checkSettings = { store.requireImportSettings(expected) }, save = { items ->
+        store.addWatchlistItems(items, expected = expected, syncedRevisions = pendingAtStart)
+    })
 }
 
 internal suspend fun StockApi.mergeWatchlist(
@@ -131,7 +145,7 @@ internal suspend fun StockApi.mergeWatchlist(
     var skipped = plan.skipped
     var invalid = plan.invalid
     var legacy = false
-    for (chunk in plan.newItems.chunked(200)) {
+    for (chunk in plan.items.chunked(200)) {
         if (!legacy) {
             val body = WatchlistBatchRequest(chunk.map { AddWatchlistItemRequest(it.id) })
             val result = try {

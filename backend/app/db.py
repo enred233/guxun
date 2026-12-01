@@ -728,8 +728,8 @@ class Database:
                 for row in rows
             ]
 
-    def import_watchlist(self, instrument_ids: list[str]) -> dict[str, Any]:
-        ids = [value.upper() for value in instrument_ids]
+    def import_watchlist(self, instrument_ids: list[str | None]) -> dict[str, Any]:
+        ids = [value.upper() if value is not None else None for value in instrument_ids]
         items, invalid = [], []
         added = skipped = 0
         with self.connect() as conn:
@@ -739,9 +739,11 @@ class Database:
                 WHERE i.id IN (SELECT value FROM json_each(?))""", (json.dumps(ids),))}
             accepted = set()
             now = isoformat(utc_now())
-            for instrument_id in ids:
+            for position, instrument_id in enumerate(ids):
                 row = catalog.get(instrument_id)
-                if row is None:
+                if instrument_id is None:
+                    reason = "invalid_id"
+                elif row is None:
                     reason = "not_stock_connect" if instrument_id.endswith(".HK") else "not_found"
                 elif row["market"] == "HK" and not row["hk_stock_connect"]:
                     reason = "not_stock_connect"
@@ -750,7 +752,7 @@ class Database:
                 else:
                     reason = None
                 if reason:
-                    invalid.append({"instrument_id": instrument_id, "error": reason})
+                    invalid.append({"position": position, "instrument_id": instrument_id, "error": reason})
                     continue
                 if instrument_id in accepted:
                     skipped += 1

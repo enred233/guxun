@@ -39,10 +39,25 @@ def test_mixed_import_checks_catalog_and_eligibility(authenticated, db):
     assert (result["added"], result["skipped"]) == (1, 0)
     assert [item["instrument_id"] for item in result["items"]] == ["000001.SZ"]
     assert result["invalid"] == [
-        {"instrument_id": "MISSING.US", "error": "not_found"},
-        {"instrument_id": "00700.HK", "error": "not_stock_connect"},
-        {"instrument_id": "NVDA.US", "error": "not_tradable"},
+        {"position": 0, "instrument_id": "MISSING.US", "error": "not_found"},
+        {"position": 2, "instrument_id": "00700.HK", "error": "not_stock_connect"},
+        {"position": 3, "instrument_id": "NVDA.US", "error": "not_tradable"},
     ]
+
+
+def test_malformed_entries_preserve_valid_sibling(authenticated):
+    entries = [{}, {"instrument_id": None}, None, 7, ["id"], {"instrument_id": 123}, {"instrument_id": " "}]
+    response = authenticated.post("/v1/watchlist/import", json={"items": [*entries, {"instrument_id": "000001.SZ"}]})
+    assert response.status_code == 200
+    result = response.json()
+    assert result["added"] == 1 and result["items"][0]["instrument_id"] == "000001.SZ"
+    assert result["invalid"] == [
+        {"position": index, "instrument_id": None, "error": "invalid_id"} for index in range(len(entries))]
+
+
+@pytest.mark.parametrize("envelope", [{}, [], {"items": None}, {"items": {"instrument_id": "000001.SZ"}}])
+def test_malformed_envelope_is_rejected(authenticated, envelope):
+    assert authenticated.post("/v1/watchlist/import", json=envelope).status_code == 422
 
 
 def test_limit_checked_before_writing(authenticated):
