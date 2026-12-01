@@ -28,7 +28,10 @@ def test_stalled_workers_open_circuits_and_recover_while_old_calls_still_hang(
     health_client, monkeypatch, blocked_count,
 ):
     now = [0.]
-    clock = lambda: now[0]
+
+    def clock():
+        return now[0]
+
     started = utc_now()
     monkeypatch.setattr("app.db.utc_now", lambda: started + timedelta(seconds=now[0]))
     pool = FlashPool(timeout=0.25, clock=clock)
@@ -87,7 +90,10 @@ def test_stalled_workers_open_circuits_and_recover_while_old_calls_still_hang(
 
 def test_repeated_stalls_bound_live_calls_per_source_across_cooldowns():
     now = [0.]
-    clock = lambda: now[0]
+
+    def clock():
+        return now[0]
+
     pool = FlashPool(timeout=0.1, clock=clock)
     clients = {name: EastmoneyClient(clock=clock, sleeper=lambda _: None) for name in ("stalled", "healthy")}
     release = Event()
@@ -115,7 +121,10 @@ def test_repeated_stalls_bound_live_calls_per_source_across_cooldowns():
 
 def test_http_timeout_shares_eastmoney_circuit_before_submitting_again():
     now = [0.]
-    clock = lambda: now[0]
+
+    def clock():
+        return now[0]
+
     provider = EastmoneyClient(clock=clock, sleeper=lambda _: None)
     name = "东方财富全球快讯"
     clients = {name: provider}

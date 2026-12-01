@@ -3,6 +3,7 @@ uvicorn>=0.32,<1
 python-dotenv>=1.0,<2
 httpx>=0.27,<1
 certifi>=2024
+charset-normalizer==3.5.3
 openai>=1.40,<3
 feedparser>=6.0,<7
 APScheduler>=3.10,<4
@@ -10,3 +11,5 @@ akshare>=1.16,<2
 exchange-calendars>=4.13.2,<5
 
 pytest>=8,<9
+# Starlette TestClient prefers httpx2. Backend HTTP clients still use httpx.
+httpx2>=2,<3

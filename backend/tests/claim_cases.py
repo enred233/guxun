@@ -4,7 +4,7 @@ from datetime import timedelta
 
 from stocknews_scoring import RawNews, Scorer, llm_cli
 
-from app.timeutil import isoformat, utc_now
+from app.timeutil import utc_now
 
 
 LOSS = "腾讯全年业绩预亏"
