@@ -12,6 +12,7 @@ from urllib.parse import urlsplit
 
 from .entity_aliases import HEADLINE_ALIASES
 from .models import (
+    UNVERIFIED_RSS_TYPES,
     InstrumentLite,
     InstrumentRef,
     RawNews,
@@ -656,7 +657,7 @@ def _source_by_url(source_url: str | None) -> float | None:
 
 
 def _source_base(news: RawNews) -> float:
-    if news.source_type == "custom_rss":
+    if news.source_type in UNVERIFIED_RSS_TYPES:
         return 0.6
     if news.source_type == "social":
         return 0.25

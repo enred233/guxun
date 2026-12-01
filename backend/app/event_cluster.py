@@ -15,6 +15,7 @@ from stocknews_scoring import InstrumentLite
 from stocknews_scoring.claims import normalize_claim
 from stocknews_scoring.entity_aliases import HEADLINE_ALIASES
 from stocknews_scoring.heuristic import EntityMatcher
+from stocknews_scoring.models import UNVERIFIED_RSS_TYPES
 from stocknews_scoring.scorer import is_current_model_version
 
 from .flash_titles import cluster_body, scoring_summary
@@ -696,7 +697,7 @@ def same_event(
 
 
 def source_credibility(source_type: str, source_name: str) -> int:
-    if source_type == "custom_rss":
+    if source_type in UNVERIFIED_RSS_TYPES:
         return 75
     if source_type == "official":
         return 100
@@ -712,7 +713,7 @@ def source_credibility(source_type: str, source_name: str) -> int:
 
 
 def is_community_source(source_type: str | None, source_name: str | None) -> bool:
-    return source_type == "social" or (source_type != "custom_rss" and (source_name or "").casefold().startswith("reddit r/"))
+    return source_type == "social" or (source_type not in UNVERIFIED_RSS_TYPES and (source_name or "").casefold().startswith("reddit r/"))
 
 
 def related_source(row: Any) -> dict[str, Any]:
@@ -723,8 +724,8 @@ def related_source(row: Any) -> dict[str, Any]:
     }
     if is_community_source(row["source_type"], row["source_name"]):
         source["source_type"] = "social"
-    elif row["source_type"] == "custom_rss":
-        source["source_type"] = "custom_rss"
+    elif row["source_type"] in UNVERIFIED_RSS_TYPES:
+        source["source_type"] = row["source_type"]
     return source
 
 
@@ -757,11 +758,11 @@ def _publisher(source_name: str) -> str:
 
 def _other_publishers(primary: Any, sources: list[dict[str, Any]]) -> set[str]:
     # An operator label cannot establish whether two reports have independent publishers.
-    if primary["source_type"] == "custom_rss":
+    if primary["source_type"] in UNVERIFIED_RSS_TYPES:
         return set()
     publishers = {
         _publisher(source.get("source_name", "")) for source in sources
-        if not source.get("rumor_origin") and source.get("source_type") != "custom_rss"
+        if not source.get("rumor_origin") and source.get("source_type") not in UNVERIFIED_RSS_TYPES
         and not is_community_source(source.get("source_type"), source.get("source_name", ""))
     }
     return publishers - {_publisher(primary["source_name"]), ""}

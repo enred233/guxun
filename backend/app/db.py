@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 
 from stocknews_scoring.daily_prices import MARKET_ZONES
 
+from .config import CustomFeed
 from .markets import regular_trade
 from .timeutil import isoformat, parse_datetime, utc_now
 
@@ -182,10 +183,10 @@ def decode_text(raw: bytes) -> str:
 
 
 class Database:
-    def __init__(self, path: str | Path):
+    def __init__(self, path: str | Path, *, custom_feeds: tuple[CustomFeed, ...] = ()):
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
-        self.init()
+        self.init(custom_feeds)
 
     @contextmanager
     def connect(self) -> Iterator[sqlite3.Connection]:
@@ -205,7 +206,7 @@ class Database:
         finally:
             conn.close()
 
-    def init(self) -> None:
+    def init(self, custom_feeds: tuple[CustomFeed, ...] = ()) -> None:
         with self.connect() as conn:
             conn.execute("PRAGMA journal_mode=WAL")
             conn.executescript(SCHEMA)
@@ -284,10 +285,15 @@ class Database:
             conn.execute("""UPDATE source_health SET last_activity_at=CASE
                 WHEN error_count=0 AND last_success_at IS NOT NULL THEN last_success_at ELSE ? END
                 WHERE last_activity_at IS NULL""", (isoformat(utc_now()),))
+            migration = "news_custom_provenance_v1"
+            if not conn.execute("SELECT 1 FROM meta WHERE key=?", (migration,)).fetchone():
+                from .legacy_custom_feeds import migrate_custom_provenance
+                migrate_custom_provenance(conn, custom_feeds)
+                conn.execute("INSERT INTO meta(key,value) VALUES(?, '1')", (migration,))
             migration = "news_community_privacy_r5"
             if not conn.execute("SELECT 1 FROM meta WHERE key=?", (migration,)).fetchone():
                 conn.execute("""UPDATE news SET source_type='social',author=NULL,summary='',scored_at=NULL
-                    WHERE source_type='social' OR source_name LIKE 'Reddit r/%'""")
+                    WHERE source_type='social' OR (source_type NOT IN ('custom_rss','legacy_rss') AND source_name LIKE 'Reddit r/%')""")
                 conn.execute("""UPDATE news_score_history SET summary=''
                     WHERE source_name LIKE 'Reddit r/%' OR news_id IN (SELECT id FROM news WHERE source_type='social')""")
                 conn.execute("INSERT INTO meta(key,value) VALUES(?, '1')", (migration,))

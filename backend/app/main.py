@@ -97,7 +97,7 @@ def create_app(
 ) -> FastAPI:
     started_at = monotonic()
     settings = settings or get_settings()
-    database = db or Database(settings.db_path)
+    database = db or Database(settings.db_path, custom_feeds=settings.custom_rss_feeds)
     records = TrackRecords(database)
 
     def news_items(rows: list[dict]) -> list[dict]:

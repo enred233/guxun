@@ -6,7 +6,7 @@ import json
 from collections.abc import Mapping, Sequence
 
 from .heuristic import ItemAssociations
-from .models import FLASH_SOURCES, InstrumentLite, RawNews
+from .models import FLASH_SOURCES, UNVERIFIED_RSS_TYPES, InstrumentLite, RawNews
 from .weights import without_corroboration
 
 PROMPT_VERSION = "prompt-v4"
@@ -55,7 +55,7 @@ def build_prompt(
                 "id": item.id,
                 "title": item.title,
                 "summary": _prompt_summary(item),
-                "source_name": "custom_rss" if item.source_type == "custom_rss" else item.source_name,
+                "source_name": item.source_type if item.source_type in UNVERIFIED_RSS_TYPES else item.source_name,
                 "source_type": item.source_type,
                 "published_at": item.published_at.isoformat(),
                 "lang": item.lang,

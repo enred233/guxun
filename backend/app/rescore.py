@@ -20,7 +20,7 @@ def main() -> None:
     if not args.db.is_file():
         parser.error("--db must point to an existing file")
     settings = replace(get_settings(), db_path=args.db.resolve())
-    db = Database(settings.db_path)
+    db = Database(settings.db_path, custom_feeds=settings.custom_rss_feeds)
     quotes = QuoteService(db, finnhub_api_key=settings.finnhub_api_key)
     try:
         ingestion = IngestionService(db, quotes, settings)

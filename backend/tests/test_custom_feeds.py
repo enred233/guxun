@@ -1,3 +1,4 @@
+import json
 from contextlib import contextmanager
 from dataclasses import replace
 from datetime import timedelta
@@ -11,6 +12,7 @@ from stocknews_scoring import Scorer
 from app import collectors, public_feeds
 from app.config import _custom_feeds, get_settings
 from app.db import Database
+from app.event_cluster import corroborating_source_count
 from app.main import create_app
 from app.news_store import NewsStore
 from app.pipeline import BackendScheduler, IngestionService
@@ -126,6 +128,69 @@ def test_custom_label_is_display_only(db, monkeypatch, label):
     assert item.source_name == label and item.source_type == "custom_rss"
     score, = Scorer(llm="heuristic").score_batch([item])
     assert (score.verification_status, score.breakdown.source_cred) == ("news", 0.6)
+
+
+def test_upgrade_repairs_scored_custom_items_and_cluster_links(db):
+    label = "Company Press Releases"
+    feed, = _custom_feeds(f"{label}|https://desk.example/rss")
+    old, = collectors.parse_rss(
+        '<rss version="2.0"><channel><item><title>Markets open</title>'
+        '<link>https://desk.example/markets</link></item></channel></rss>', label)
+    store = NewsStore(db)
+    genuine = replace(old, id=collectors.make_news_id("Finnhub", old.source_url, ""), title="Issuer files results")
+    peer = replace(old, id="cluster", source_name="Other desk", title="Factory opens overseas")
+    store.add_many([old, genuine, peer])
+    related = [{"source_name": label, "source_url": f"https://desk.example/{path}",
+                "published_at": old.published_at.isoformat()} for path in ("report", "ambiguous")]
+    with db.connect() as conn:
+        conn.execute("UPDATE news SET related_sources_json=? WHERE id=?", (json.dumps(related), peer.id))
+        conn.execute("INSERT INTO news_event_aliases VALUES(?,?)",
+                     (collectors.make_news_id(label, related[0]["source_url"], ""), peer.id))
+    scorer = Scorer(llm="heuristic")
+    for result in scorer.score_batch(store.unscored()):
+        assert store.save_score(result)
+    assert store.get_news(old.id)["verification_status"] == "official"
+    with db.connect() as conn:
+        conn.execute("DELETE FROM meta WHERE key='news_custom_provenance_v1'")
+
+    upgraded = Database(db.path, custom_feeds=(feed,))
+    store = NewsStore(upgraded)
+    pending = {item.id: item for item in store.unscored()}
+    assert set(pending) == {old.id, peer.id}
+    assert pending[old.id].source_type == "custom_rss"
+    assert store.get_news(genuine.id)["source_type"] == "media"
+    with upgraded.connect() as conn:
+        cluster = conn.execute("SELECT * FROM news WHERE id=?", (peer.id,)).fetchone()
+        known, ambiguous = json.loads(cluster["related_sources_json"])
+        assert known["source_type"] == "custom_rss"
+        assert ambiguous["source_type"] == "legacy_rss"
+        assert corroborating_source_count(cluster) == 0
+    for result in scorer.score_batch(list(pending.values())):
+        assert store.save_score(result)
+    assert store.get_news(old.id)["verification_status"] == "news"
+    # A refetch has a new ID, even if its title or timestamp changes.
+    refetch = replace(old, id=collectors.make_news_id(feed.source_id, old.source_url, ""),
+                      title="Updated headline", source_type="custom_rss")
+    assert store.add_many([refetch]) == (0, 1)
+    assert not NewsStore(Database(db.path, custom_feeds=(feed,))).unscored()
+
+
+def test_upgrade_with_overlapping_builtin_rss_identity(db):
+    feed, = _custom_feeds("CNBC Top News|https://desk.example/rss")
+    store = NewsStore(db)
+    for host in ("desk.example", "publisher.example"):
+        xml = (f'<rss version="2.0"><channel><item><title>{host}</title>'
+               f'<link>https://{host}/story</link></item></channel></rss>')
+        store.add_many(collectors.parse_rss(xml, feed.name))
+    with db.connect() as conn:
+        conn.execute("DELETE FROM meta WHERE key='news_custom_provenance_v1'")
+    reopened = NewsStore(Database(db.path, custom_feeds=(feed,)))
+    items = {item.title: item for item in reopened.unscored()}
+    assert items["publisher.example"].source_type == "media"
+    ambiguous = items["desk.example"]
+    assert ambiguous.source_type == "legacy_rss"
+    score, = Scorer(llm="heuristic").score_batch([ambiguous])
+    assert score.breakdown.source_cred == 0.6
 
 
 @pytest.mark.parametrize(("link", "expected"), [

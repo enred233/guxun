@@ -16,6 +16,7 @@ from stocknews_scoring import InstrumentLite, InstrumentRef, RawNews, ScoreBreak
 from stocknews_scoring.claims import normalize_claim
 from stocknews_scoring.heuristic import COMMUNITY_DISCUSSION_REASON, EntityMatcher, clean_title, low_information_qa, market_context, rumor_text, source_assessment
 from stocknews_scoring.scorer import CURRENT_MODEL_VERSIONS
+from stocknews_scoring.models import UNVERIFIED_RSS_TYPES
 from stocknews_scoring.prompts import PROMPT_VERSION as _PROMPT_VERSION
 from stocknews_scoring.weights import INVESTOR_QA_MAX_SCORE, QUOTE_MAX_SCORE, impact_score
 
@@ -961,7 +962,7 @@ class NewsStore:
         return {
             "id": row["id"], "title": title or pending_title, "title_original": title_original,
             "summary": "" if community else row["summary"] or "", "source_name": source_name,
-            "source_display": (source_name if row["source_type"] == "custom_rss" else _source_display(source_name)),
+            "source_display": (source_name if row["source_type"] in UNVERIFIED_RSS_TYPES else _source_display(source_name)),
             "source_type": "social" if community else row["source_type"],
             "source_url": row["source_url"],
             "related_sources": public_related_sources(row),

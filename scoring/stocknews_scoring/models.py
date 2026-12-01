@@ -13,7 +13,9 @@ from .claims import ClaimAssessment
 Market = Literal["A", "HK", "US"]
 Signal = Literal["利好", "利空", "观望"]
 Verification = Literal["official", "news", "unverified"]
-SourceType = Literal["official", "media", "aggregator", "social", "custom_rss"]
+SourceType = Literal["official", "media", "aggregator", "social", "custom_rss", "legacy_rss"]
+# Historical RSS with ambiguous attribution gets the same conservative trust as a custom feed.
+UNVERIFIED_RSS_TYPES = frozenset({"custom_rss", "legacy_rss"})
 FLASH_SOURCES = frozenset({"新浪全球快讯", "东方财富全球快讯", "财联社电报"})
 
 
