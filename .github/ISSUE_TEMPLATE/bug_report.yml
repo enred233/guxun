@@ -1,0 +1,43 @@
+name: Bug report
+description: Report a reproducible problem with GuXun
+body:
+  - type: markdown
+    attributes:
+      value: English and Chinese reports are welcome. Redact credentials, private server addresses, and personal data from logs and screenshots.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected component
+      options:
+        - Android app
+        - Backend or scoring
+        - Docker deployment
+        - Other or unsure
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or tag
+      description: Include the app version, backend release tag, or source commit that applies.
+    validations:
+      required: true
+  - type: input
+    id: setup
+    attributes:
+      label: Installation and environment
+      description: Specify release APK or source build, and Docker or Python for self-hosted backends. Include your Android or server OS version if relevant.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to reproduce
+      description: Include what you expected and what actually happened.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Redacted logs or screenshots
+      description: Include the relevant error, HTTP status, or screenshot if available.

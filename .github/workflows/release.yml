@@ -1,0 +1,122 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    if: ${{ !github.event.deleted }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r backend/requirements.txt
+          python -m pip install -e scoring pytest
+      - name: Run pytest
+        run: python -m pytest -q scoring/tests backend/tests
+
+  android:
+    runs-on: ubuntu-latest
+    if: ${{ !github.event.deleted }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-37.2 build-tools;36.0.0"
+      - name: JVM unit tests
+        working-directory: android
+        run: ./gradlew testDebugUnitTest --no-daemon
+      - name: Build OSS APK and checksum
+        run: |
+          sh deploy/build-oss-apk.sh
+          cd dist
+          sha256sum guxun-oss.apk > SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oss-apk
+          path: |
+            dist/guxun-oss.apk
+            dist/SHA256SUMS.txt
+          if-no-files-found: error
+
+  publish:
+    needs: [backend, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: oss-apk
+          path: dist
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="$GITHUB_REF_NAME"
+          apk=guxun-oss.apk
+          sums=SHA256SUMS.txt
+          files=("dist/$apk" "dist/$sums")
+          if names=$(gh release view "$tag" --json assets --jq '.assets[].name' 2>/dev/null); then
+            count=$(grep -Fxc -e "$apk" -e "$sums" <<< "$names" || true)
+            case "$count" in
+              0) gh release upload "$tag" "${files[@]}" ;;
+              1)
+                if grep -Fxq "$apk" <<< "$names"; then
+                  # The published APK may have a different debug signature than this build.
+                  mkdir -p dist/published
+                  gh release download "$tag" --pattern "$apk" --dir dist/published
+                  (cd dist/published && sha256sum "$apk") > "dist/$sums"
+                  gh release upload "$tag" "dist/$sums"
+                else
+                  gh release download "$tag" --pattern "$sums" --output "dist/published-$sums"
+                  if ! cmp -s "dist/published-$sums" "dist/$sums"; then
+                    gh release upload "$tag" "dist/$sums" --clobber
+                  fi
+                  gh release upload "$tag" "dist/$apk"
+                fi
+                ;;
+              2) echo 'The release already contains the GuXun APK and checksum.' ;;
+            esac
+          else
+            awk -v version="${tag#v}" '
+              /^## / { section = $2 }
+              section == version || section == "[" version "]"
+            ' docs/CHANGELOG.md > release-notes.md
+            if [[ ! -s release-notes.md ]]; then
+              awk '
+                /^## / { section = tolower($2) }
+                section == "unreleased" || section == "[unreleased]" || section == "未发布"
+              ' docs/CHANGELOG.md > release-notes.md
+            fi
+
+            notes=(--generate-notes)
+            if [[ -s release-notes.md ]]; then
+              notes=(--notes-file release-notes.md)
+            fi
+            gh release create "$tag" "${files[@]}" --verify-tag --title "$tag" "${notes[@]}"
+          fi

@@ -61,6 +61,8 @@ Please add or update tests for behavior changes. In particular, cover new enviro
 
 ## Pull Requests
 
+Use the [issue forms](https://github.com/enred233/guxun/issues/new/choose) for bug reports and feature requests. The [release workflow](.github/workflows/release.yml) tests `v*` tags and uploads the OSS APK with its SHA-256 checksum.
+
 - Keep the diff focused. Explain what changed and why.
 - Match the surrounding code style. Do not reformat files you are not otherwise changing.
 - Update docs when you change user-facing behavior, environment variables, or the API. If the change belongs in the root README, update both [README.md](README.md) and [README_CN.md](README_CN.md).

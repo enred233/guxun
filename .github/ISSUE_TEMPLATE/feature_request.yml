@@ -1,0 +1,31 @@
+name: Feature request
+description: Suggest an improvement to GuXun
+body:
+  - type: markdown
+    attributes:
+      value: English and Chinese requests are welcome. Redact credentials and private server addresses from examples.
+  - type: dropdown
+    id: component
+    attributes:
+      label: Affected component
+      options:
+        - Android app
+        - Backend or scoring
+        - Docker deployment
+        - Other or unsure
+    validations:
+      required: true
+  - type: textarea
+    id: use_case
+    attributes:
+      label: What are you trying to do?
+      description: Describe the current workflow and where you get stuck. Include your setup and version if they matter.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What would you like GuXun to do?
+      description: Explain how the change would help and mention any workaround you use today.
+    validations:
+      required: true
