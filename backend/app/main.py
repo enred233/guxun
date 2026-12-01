@@ -25,6 +25,7 @@ from . import __version__
 from .cn_access import mainland_access, seed_proxy_etfs
 from .collectors import configured_news_sources
 from .config import Settings, get_settings
+from .dashboard import register_dashboard
 from .daily_closes import SOURCES as DAILY_CLOSE_SOURCES, DailyCloseCollector
 from .db import Database
 from .digest import DigestService
@@ -132,6 +133,7 @@ def create_app(
             quotes.close()
 
     app = FastAPI(title="Stock News App API", version=__version__, lifespan=lifespan)
+    register_dashboard(app)
     app.state.db = database
     app.state.settings = settings
     app.state.quotes = quotes

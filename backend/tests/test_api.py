@@ -143,7 +143,7 @@ def test_empty_database_loads_seed_and_openapi_has_all_paths(tmp_path: Path) -> 
         assert len(client.get("/v1/watchlist").json()["items"]) == 7
         schema = client.get("/openapi.json").json()
         assert set(schema["paths"]) == {
-            "/v1/health", "/v1/market-status", "/v1/market-overview", "/v1/instruments", "/v1/instruments/{instrument_id}",
+            "/", "/v1/health", "/v1/market-status", "/v1/market-overview", "/v1/instruments", "/v1/instruments/{instrument_id}",
             "/v1/watchlist", "/v1/watchlist/import", "/v1/watchlist/items", "/v1/watchlist/items/{instrument_id}",
             "/v1/watchlist/quotes", "/v1/quotes", "/v1/quotes/sparklines", "/v1/quotes/{instrument_id}/history",
             "/v1/server-info", "/v1/diagnostics", "/v1/news", "/v1/news/{news_id}",

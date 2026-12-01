@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GuXun 股讯 · 服务状态</title>
+  <style>{{style}}</style>
+</head>
+<body>
+  <main>
+    <header><strong>GuXun <span lang="zh-CN">股讯</span></strong><span>后端 v{{version}}</span></header>
+    <h1>服务状态</h1>
+    <p class="health" id="health" role="status">正在检查服务…</p>
+    <noscript>启用 JavaScript 可查看实时状态和诊断。也可直接访问 <a href="/v1/health">健康检查</a>。</noscript>
+    <section>
+      <h2>连接 Android 应用</h2>
+      <ol>
+        <li>首次启动时打开连接设置，或前往「我的 → 服务器」。</li>
+        <li>将当前服务地址填入「服务器地址」。<code id="origin"></code>
+          <small>如果此页在电脑的回环地址上打开，请在手机上改用手机可访问的服务器地址。</small></li>
+        <li>粘贴服务端 <code>.env</code> 中的 <code>API_TOKEN</code>，保存连接。</li>
+      </ol>
+    </section>
+    <section>
+      <h2>运行诊断</h2>
+      <p>输入服务端令牌，查看评分器、数据源与数据库状态。</p>
+      <form id="diagnostics" autocomplete="off">
+        <label for="token">API Token</label>
+        <div class="controls">
+          <input id="token" type="password" autocomplete="off" spellcheck="false" required>
+          <button type="submit" disabled>查看诊断</button>
+        </div>
+      </form>
+      <p id="message" role="status"></p>
+      <div id="results"></div>
+    </section>
+    <footer>{{docs}}</footer>
+  </main>
+  <script>{{script}}</script>
+</body>
+</html>

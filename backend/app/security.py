@@ -49,7 +49,8 @@ class TokenAuthenticationMiddleware:
         root_path = scope.get("root_path", "").rstrip("/")
         if root_path and path.startswith(root_path + "/"):
             path = path[len(root_path):]
-        requires_token = path in {"/v1/server-info", "/v1/diagnostics"} or (self.token and path != "/v1/health")
+        public = path == "/v1/health" or (path == "/" and scope["method"] in {"GET", "HEAD"})
+        requires_token = path in {"/v1/server-info", "/v1/diagnostics"} or (self.token and not public)
         if requires_token and scope["method"] != "OPTIONS":
             request = Request(scope)
             supplied = request.headers.get("X-Api-Token") or request.query_params.get("token") or ""

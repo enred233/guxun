@@ -17,7 +17,10 @@ from conftest import settings_for
 def test_all_non_health_routes_require_token(db: Database, tmp_path: Path) -> None:
     app = create_app(settings_for(tmp_path, "secret"), db=db, enable_background=False)
     with TestClient(app) as client:
-        for path in ("/openapi.json", "/docs", "/v1/server-info", "/v1/news"):
+        assert client.get("/").status_code == 200
+        assert client.post("/").status_code == 401
+        assert client.head("/nested").status_code == 401
+        for path in ("/openapi.json", "/docs", "/redoc", "/v1/server-info", "/v1/diagnostics", "/v1/news"):
             assert client.get(path).status_code == 401
             assert client.get(path, headers={"X-Api-Token": "secret"}).status_code == 200
         health = client.get("/v1/health")
