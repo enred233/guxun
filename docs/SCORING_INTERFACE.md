@@ -23,6 +23,7 @@ final = scorer.apply_reaction(result, {"600519.SH": QuoteMove(change_pct=1.2, vo
 - `impact_score`（0–100）公式起点：`100 * (0.30*sentiment_strength + 0.20*novelty + 0.20*source_cred + 0.20*reaction + 0.10*recency)`；reaction 未知时用 0.5 并把其权重的一半平摊到其他项（实现细节由 Codex 决定并写入文档）。
 - 信号只能是 `利好` / `利空` / `观望`；`reason` ≤ 40 个汉字，给小白看的大白话，禁止“买入/卖出/目标价/稳赚”等字样。
 - 主事件为匿名信源消息、社交平台传言或未证实的说法时，`is_rumor=True` 且 `verification_status="unverified"`。缺少独立佐证的媒体传闻可信度上限为 40，社区帖子一律标为未经证实，可信度上限为 35。已证实的主事件若伴有未证实的背景，仅在分析中注明条件。
+- `RawNews.corroborating_sources` 是后端在同一事件内核定的其他独立发布方数，默认 0。自定义订阅和来源归属不明确的历史 RSS 不提供独立佐证。
 - `RawNews.community_discussions` 为可选整数，默认 0，最高 4。后端在同一事件内取 6 小时内的不同社区数与任意 2 小时内的不同原帖数中的较大值。社区传闻的新奇度乘以 0.75，每增加一条有效讨论，倍率增加 0.05，最高为 0.90。有重复讨论时理由显示“多处讨论，尚未证实”。模型给出的情绪强度最高为该帖的启发式强度。明确的正规报道或公告印证后沿用其对应的 `news` 或 `official` 状态，并在 `related_sources` 保留社区帖链接。
 - `RawNews.rumor_resolution` 默认空。复评时后端传入已跟踪的状态，包括 `unverified`，保留未解决传闻的可信度折扣。
 - Kimi 和 Codex 在每条评分 JSON 中返回 `claim`、`status`（confirmed / denied / unverified）、`evidence_quote`、`evidence_source_type`（official / news / other）和整数 `confidence`（0–100）。无待核实主张时 claim 和引文为空。解析结果放在可选的 `ScoreResult.claim_assessment`。落库时按采集来源、原文引句及主张核验，只有同一主张的官方证据且置信度至少为 80 才能结束跟踪并触发结论提醒。

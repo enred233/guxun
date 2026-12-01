@@ -93,18 +93,18 @@ def test_source_credibility_table(title, source_name, source_type, source_url, v
 
 
 @pytest.mark.parametrize(
-    ("title", "summary", "source_name", "source_type", "credibility"),
+    ("title", "count", "source_name", "source_type", "credibility"),
     [
-        ("CEO returns", "", "Reddit", "media", 20),
-        ("CEO returns", "", "普通来源", "social", 20),
-        ("网传将回购", "另有两家来源报道", "普通来源", "media", 40),
-        ("据多位知情人士称 CEO 将回归", "另有 99 家来源报道", "证券时报", "media", 55),
-        ("Nvidia reportedly cuts guidance", "Also reported by 2 other sources", "Reuters", "media", 50),
-        ("CEO returns, sources said", "", "Reuters", "media", 40),
+        ("CEO returns", 0, "Reddit", "media", 20),
+        ("CEO returns", 0, "普通来源", "social", 20),
+        ("网传将回购", 2, "普通来源", "media", 40),
+        ("据多位知情人士称 CEO 将回归", 99, "证券时报", "media", 55),
+        ("Nvidia reportedly cuts guidance", 2, "Reuters", "media", 50),
+        ("CEO returns, sources said", 0, "Reuters", "media", 40),
     ],
 )
-def test_rumor_credibility_and_conditional_language(title, summary, source_name, source_type, credibility):
-    item = news(title, summary=summary, source_name=source_name, source_type=source_type)
+def test_rumor_credibility_and_conditional_language(title, count, source_name, source_type, credibility):
+    item = news(title, corroborating_sources=count, source_name=source_name, source_type=source_type)
     score = evaluate(item, EntityMatcher(UNIVERSE), [], NOW)
     assert score.title_zh == title
     assert score.is_rumor and score.verification_status == "unverified"

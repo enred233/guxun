@@ -15,7 +15,7 @@ Signal = Literal["利好", "利空", "观望"]
 Verification = Literal["official", "news", "unverified"]
 SourceType = Literal["official", "media", "aggregator", "social", "custom_rss", "legacy_rss"]
 # Historical RSS with ambiguous attribution gets the same conservative trust as a custom feed.
-UNVERIFIED_RSS_TYPES = frozenset({"custom_rss", "legacy_rss"})
+UNVERIFIED_RSS_TYPES = ("custom_rss", "legacy_rss")
 FLASH_SOURCES = frozenset({"新浪全球快讯", "东方财富全球快讯", "财联社电报"})
 
 
@@ -35,6 +35,7 @@ class RawNews:
     rumor_resolution: Optional[Literal["confirmed", "denied", "unverified"]] = None
     # Unmerged issuer codes for a stored filing. Standalone inputs use their own hints.
     filing_issuer_ids: Optional[list[str]] = None
+    corroborating_sources: int = 0  # additional independent publishers identified by the backend
 
     @property
     def filing_hints(self) -> list[str]:

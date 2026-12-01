@@ -1,6 +1,8 @@
 package com.yupan.stocknews.ui.news
 
-internal fun mediaSourceName(sourceName: String): String {
+internal fun mediaSourceName(sourceName: String, sourceType: String? = null): String {
+    if (sourceType == "custom_rss") return "自定义订阅 · $sourceName"
+    if (sourceType == "legacy_rss") return "历史订阅（来源待核实）· $sourceName"
     val name = sourceName.trim()
     return when {
         name.equals("Yahoo Finance", ignoreCase = true) ||

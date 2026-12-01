@@ -121,7 +121,7 @@ def test_rule_rumor_precedence_and_unverified_model_text(monkeypatch):
     scorer = Scorer()
     first, second = scorer.score_batch([
         news("rule", "People familiar say the CEO may return", lang="en"),
-        news("new", "Company leadership changes", summary="（另有 2 家来源报道）", lang="en"),
+        news("new", "Company leadership changes", corroborating_sources=2, lang="en"),
     ])
     assert first.is_rumor and second.is_rumor
     assert first.verification_status == second.verification_status == "unverified"
@@ -290,7 +290,7 @@ def test_corroboration_changes_credibility_but_not_llm_content_or_novelty(monkey
     scorer = Scorer(cache_dir=tmp_path)
     scorer.set_universe([NVDA])
     single = news(summary="公司发布业绩预告")
-    corroborated = replace(single, summary=single.summary + "（另有 3 家来源报道）")
+    corroborated = replace(single, corroborating_sources=3)
     one, three = scorer.score_batch([corroborated, single])[::-1]
     cached = scorer.score_batch([corroborated])[0]
     assert len(payloads) == len(payloads[0]["news"]) == 1
@@ -318,7 +318,7 @@ def test_community_hype_is_bounded_when_model_and_cache_return_news(monkeypatch,
 
     assert calls == 1
     assert (single.is_rumor, popular.is_rumor, popular.verification_status) == (True, True, "unverified")
-    assert popular.credibility == single.credibility == 35
+    assert popular.credibility == single.credibility == 20
     assert single.breakdown.novelty < popular.breakdown.novelty < normal.breakdown.novelty
     assert single.impact_score < popular.impact_score < normal.impact_score
     assert popular.reason == "多处讨论，尚未证实"

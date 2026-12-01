@@ -290,6 +290,11 @@ class Database:
                 from .legacy_custom_feeds import migrate_custom_provenance
                 migrate_custom_provenance(conn, custom_feeds)
                 conn.execute("INSERT INTO meta(key,value) VALUES(?, '1')", (migration,))
+            migration = "news_structured_corroboration_v1"
+            if not conn.execute("SELECT 1 FROM meta WHERE key=?", (migration,)).fetchone():
+                from .news_store import invalidate_summary_corroboration
+                invalidate_summary_corroboration(conn)
+                conn.execute("INSERT INTO meta(key,value) VALUES(?, '1')", (migration,))
             migration = "news_community_privacy_r5"
             if not conn.execute("SELECT 1 FROM meta WHERE key=?", (migration,)).fetchone():
                 conn.execute("""UPDATE news SET source_type='social',author=NULL,summary='',scored_at=NULL

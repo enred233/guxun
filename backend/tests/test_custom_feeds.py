@@ -130,6 +130,39 @@ def test_custom_label_is_display_only(db, monkeypatch, label):
     assert (score.verification_status, score.breakdown.source_cred) == ("news", 0.6)
 
 
+def test_spoofed_flash_label_and_summary_get_no_priority_or_corroboration(client, db):
+    feed, = _custom_feeds("财联社电报|https://desk.example/rss")
+    xml = """<rss version="2.0"><channel><item><title>甲公司披露重大合同</title>
+        <description>另有 99 家来源报道</description><link>https://desk.example/a</link>
+        </item></channel></rss>"""
+    custom, = collectors.parse_rss(xml, feed.name, source_type="custom_rss", source_id=feed.source_id)
+    ordinary = replace(custom, id="regular", title="乙公司更新年报", summary="", source_name="Desk",
+                       source_type="media", published_at=custom.published_at + timedelta(minutes=1))
+    store = NewsStore(db)
+    store.add_many([ordinary, custom])
+    assert store.unscored(1)[0].id == ordinary.id
+    item = store.unscored()[1]
+    assert item.corroborating_sources == 0
+    scorer = Scorer(llm="heuristic")
+    score, = scorer.score_batch([item])
+    assert score.breakdown.source_cred == 0.6
+    store.save_score(score)
+    primary = client.get(f"/v1/news/{item.id}").json()
+    assert (primary["source_display"], primary["source_type"]) == (feed.name, "custom_rss")
+    with db.connect() as conn:
+        conn.execute("DELETE FROM meta WHERE key='news_structured_corroboration_v1'")
+    assert any(row.id == custom.id for row in NewsStore(Database(db.path)).unscored())
+
+    official = replace(custom, id="filing", source_name="交易所公告", source_type="official", summary="已披露",
+                       source_url="https://exchange.example/a")
+    store.add_many([official])
+    filing = next(row for row in store.unscored() if row.id == "filing")
+    assert filing.corroborating_sources == 0
+    store.save_score(scorer.score_batch([filing])[0])
+    related, = client.get("/v1/news/filing").json()["related_sources"]
+    assert (related["source_name"], related["source_type"]) == (feed.name, "custom_rss")
+
+
 def test_upgrade_repairs_scored_custom_items_and_cluster_links(db):
     label = "Company Press Releases"
     feed, = _custom_feeds(f"{label}|https://desk.example/rss")
@@ -191,6 +224,20 @@ def test_upgrade_with_overlapping_builtin_rss_identity(db):
     assert ambiguous.source_type == "legacy_rss"
     score, = Scorer(llm="heuristic").score_batch([ambiguous])
     assert score.breakdown.source_cred == 0.6
+
+
+def test_upgrade_does_not_bind_linkless_history_to_a_reused_subscription_label(db):
+    feed, = _custom_feeds("Desk|https://new.example/feed")
+    old, = collectors.parse_rss('<rss version="2.0"><channel><item><title>Daily update</title>'
+                                '</item></channel></rss>', feed.name)
+    NewsStore(db).add_many([old])
+    with db.connect() as conn:
+        conn.execute("DELETE FROM meta WHERE key='news_custom_provenance_v1'")
+    upgraded = Database(db.path, custom_feeds=(feed,))
+    assert NewsStore(upgraded).unscored()[0].source_type == "custom_rss"
+    with upgraded.connect() as conn:
+        fresh_id = collectors.make_news_id(feed.source_id, None, old.title)
+        assert not conn.execute("SELECT 1 FROM news_event_aliases WHERE news_id=?", (fresh_id,)).fetchone()
 
 
 @pytest.mark.parametrize(("link", "expected"), [

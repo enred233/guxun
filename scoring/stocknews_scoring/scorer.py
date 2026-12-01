@@ -93,6 +93,7 @@ def _normalize(item: RawNews) -> RawNews:
     source_type = getattr(item, "source_type", None)
     hints = getattr(item, "instrument_hints", None)
     discussions = getattr(item, "community_discussions", 0)
+    corroboration = getattr(item, "corroborating_sources", 0)
     resolution = getattr(item, "rumor_resolution", None)
     return RawNews(
         id=_text(getattr(item, "id", None)), title=_text(getattr(item, "title", None)),
@@ -103,6 +104,7 @@ def _normalize(item: RawNews) -> RawNews:
         source_url=_text(getattr(item, "source_url", None)) or None,
         author=_text(getattr(item, "author", None)) or None,
         instrument_hints=[_text(hint) for hint in hints if isinstance(hint, str)] if isinstance(hints, (list, tuple)) else [],
+        corroborating_sources=max(corroboration, 0) if type(corroboration) is int else 0,
         community_discussions=max(0, min(discussions, 4)) if type(discussions) is int else 0,
         rumor_resolution=resolution if resolution in ("confirmed", "denied", "unverified") else None,
         filing_issuer_ids=getattr(item, "filing_issuer_ids", None),
@@ -460,6 +462,7 @@ class Scorer:
                 continue
             prompt_item = replace(item, summary=without_corroboration(item.summary))
             fingerprint_fields = vars(prompt_item).copy()
+            fingerprint_fields.pop("corroborating_sources")  # applied locally, independent of model content
             fingerprint_fields.pop("community_discussions")  # applied locally to cached model outputs
             fingerprint_fields.pop("rumor_resolution")  # also applied to every cached response
             fingerprint_fields.pop("filing_issuer_ids")  # rechecked locally even on a cache hit

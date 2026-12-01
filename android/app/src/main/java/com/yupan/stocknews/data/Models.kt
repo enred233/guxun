@@ -205,6 +205,7 @@ data class RelatedSource(
     @SerialName("source_name") val sourceName: String,
     @SerialName("published_at") val publishedAt: String,
     @SerialName("source_url") val sourceUrl: String? = null,
+    @SerialName("source_type") val sourceType: String? = null,
 )
 
 @Serializable
@@ -250,10 +251,12 @@ data class NewsItem(
 
     private val flaggedUnverified: Boolean get() = isRumor || verificationStatus == VerificationStatus.UNVERIFIED
 
+    internal val sourceType: String? get() = (wireSourceType as? JsonPrimitive)?.content?.trim()?.lowercase()
+
     internal val isCommunity: Boolean
-        get() = when ((wireSourceType as? JsonPrimitive)?.content?.trim()?.lowercase()) {
+        get() = when (sourceType) {
             "community", "social" -> true
-            "news", "official", "media" -> false
+            "news", "official", "media", "custom_rss", "legacy_rss" -> false
             else -> flaggedUnverified && sourceName.trimStart().startsWith("Reddit r/", ignoreCase = true)
         }
 

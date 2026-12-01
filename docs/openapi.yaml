@@ -872,6 +872,9 @@ components:
       type: object
       required: [source_name, published_at]
       properties:
+        source_type:
+          type: [string, "null"]
+          description: 采集来源类型。历史引用可能缺失，custom_rss 表示自定义订阅，legacy_rss 表示归属不明确。
         source_name:
           type: string
         source_url:
@@ -944,7 +947,7 @@ components:
           type:
             - string
             - "null"
-          description: 主条目的来源类型。社区帖子为 social，正规媒体为 media，公告为 official。
+          description: 主条目的来源类型。社区帖子为 social，正规媒体为 media，公告为 official，自定义订阅为 custom_rss，归属不明确的历史订阅为 legacy_rss。
         source_url:
           type:
             - string

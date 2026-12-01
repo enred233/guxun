@@ -18,7 +18,7 @@ from stocknews_scoring.heuristic import COMMUNITY_DISCUSSION_REASON, EntityMatch
 from stocknews_scoring.scorer import CURRENT_MODEL_VERSIONS
 from stocknews_scoring.models import UNVERIFIED_RSS_TYPES
 from stocknews_scoring.prompts import PROMPT_VERSION as _PROMPT_VERSION
-from stocknews_scoring.weights import INVESTOR_QA_MAX_SCORE, QUOTE_MAX_SCORE, impact_score
+from stocknews_scoring.weights import INVESTOR_QA_MAX_SCORE, QUOTE_MAX_SCORE, corroboration_count, impact_score
 
 from .cn_access import mainland_access
 from .flash_feeds import FLASH_URLS
@@ -66,7 +66,7 @@ def _register_text_function(conn, name, arity, function):
 
 
 _HAS_CHINESE_TITLE = f"chinese_news_title({_text_columns('title_zh', 'title', 'lang')})"
-_FLASH_PRIORITY = f"flash_priority({_text_columns('source_name', 'title', 'summary', 'instrument_hints_json')})"
+_FLASH_PRIORITY = f"(source_type='media' AND flash_priority({_text_columns('source_name', 'title', 'summary', 'instrument_hints_json')}))"
 _HOT_TOP_SOURCES = _text_columns("source_type", "source_name", "source_url", "published_at", "related_sources_json")
 _HOT_TOP_ELIGIBLE = f"eligible_for_hot_top({_HOT_TOP_SOURCES},impact_score)"
 _NEEDS_TRANSLATION = f"scored_at IS NOT NULL AND {_HAS_CHINESE_TITLE} IS NULL"
@@ -271,6 +271,13 @@ def _rescore_filter(include_llm_pending: bool) -> tuple[str, tuple]:
         version_filter += " OR (llm_pending=1 AND published_at>=?)"
         params += (isoformat(now - timedelta(days=NEWS_RETENTION_DAYS)),)
     return f"scored_at IS NOT NULL AND ({version_filter})", params
+
+
+def invalidate_summary_corroboration(conn: Connection) -> None:
+    rows = valid_news_rows(conn.execute("SELECT * FROM news WHERE scored_at IS NOT NULL"))
+    affected = [(row["id"],) for row in rows if corroboration_count(NewsStore.raw_from_row(row).summary)]
+    conn.executemany("""UPDATE news SET scored_at=NULL,model_version=NULL,impact_score=NULL,
+                        verification_status=NULL,credibility=NULL,score_breakdown_json=NULL WHERE id=?""", affected)
 
 
 def migrate_impact_caps(conn: Connection, *, qa_only: bool = False) -> int:
@@ -489,7 +496,7 @@ class NewsStore:
                     continue
                 summary = "" if community else item.summary
                 title = item.title
-                if item.source_name in FLASH_URLS and item.lang == "zh" and not community:
+                if item.source_type == "media" and item.source_name in FLASH_URLS and item.lang == "zh":
                     title, summary = split_flash_title(item.title, summary)
                 display_summary = clean_summary(title, summary) if item.lang == "zh" and not community else summary
                 original = item.title if title != item.title or item.lang == "en" else None
@@ -666,11 +673,8 @@ class NewsStore:
     def raw_from_row(row: Any) -> RawNews:
         community = is_community_source(row["source_type"], row["source_name"])
         summary = "" if community else row["cluster_scoring_summary"] or row["summary_original"] or row["summary"] or ""
-        if not community and row["source_name"] in FLASH_URLS and row["lang"] == "zh":
+        if row["source_type"] == "media" and row["source_name"] in FLASH_URLS and row["lang"] == "zh":
             summary = scoring_summary(row["title_original"], row["title"], summary)
-        other_sources = corroborating_source_count(row)
-        if other_sources:
-            summary += f"（另有 {other_sources} 家来源报道）"
         return RawNews(
             id=row["id"], title=row["title"], summary=summary, source_name=row["source_name"],
             published_at=parse_datetime(row["published_at"]), source_type="social" if community else row["source_type"],
@@ -678,6 +682,7 @@ class NewsStore:
             instrument_hints=_json(row["instrument_hints_json"], []),
             filing_issuer_ids=_json(row["filing_issuer_ids_json"], []) if row["source_type"] == "official" else None,
             community_discussions=community_discussion_count(row),
+            corroborating_sources=corroborating_source_count(row),
             rumor_resolution=row["rumor_status"] if row["rumor_status"] in ("confirmed", "denied", "unverified") else None,
         )
 

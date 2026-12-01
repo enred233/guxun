@@ -325,7 +325,7 @@ private fun RelatedSources(
                     { NewsGlyph(NewsSymbol.External, Modifier.size(18.dp), colors.onSurfaceVariant) }
                 },
                 colors = listColors,
-            ) { Text(mediaSourceName(source.sourceName)) }
+            ) { Text(mediaSourceName(source.sourceName, source.sourceType)) }
         }
     }
 }

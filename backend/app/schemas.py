@@ -216,6 +216,7 @@ class NewsInstrumentRef(BaseModel):
 
 class RelatedSource(BaseModel):
     source_name: str
+    source_type: str | None = None
     source_url: str | None = None
     published_at: str
 

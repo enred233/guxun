@@ -20,7 +20,9 @@ def _builtin_identity_possible(name, lang=None):
 def _same_origin(url, feed):
     try:
         link, base = urlsplit(url or ""), urlsplit(feed.url)
-        return (link.scheme, link.netloc.lower()) == (base.scheme, base.netloc.lower())
+        default_port = {"https": 443, "http": 80}
+        return (link.scheme == base.scheme and link.hostname == base.hostname
+                and (link.port or default_port.get(link.scheme)) == (base.port or default_port.get(base.scheme)))
     except ValueError:
         return False
 
@@ -30,14 +32,15 @@ def migrate_custom_provenance(conn, feeds):
     for feed in feeds:
         by_name[feed.name].append(feed)
 
-    def remember_new_id(name, url, title, event_id):
-        # A label could be shared by two subscriptions. Only alias an unambiguous feed.
-        candidates = by_name[name]
+    def remember_new_id(name, url, event_id):
+        # A label can be reused after a URL change. Require an attributable absolute
+        # article link before binding a historical identity to a current subscription.
+        candidates = [feed for feed in by_name[name] if _same_origin(url, feed)]
         if len(candidates) == 1:
             feed = candidates[0]
             link = _article_url(feed.url, url)
-            if link or title:
-                new_id = make_news_id(feed.source_id, link, title)
+            if link:
+                new_id = make_news_id(feed.source_id, link, "")
                 conn.execute("""INSERT OR IGNORE INTO news_event_aliases(news_id,event_id)
                                 SELECT ?,? WHERE NOT EXISTS (SELECT 1 FROM news WHERE id=?)""",
                              (new_id, event_id, new_id))
@@ -49,7 +52,7 @@ def migrate_custom_provenance(conn, feeds):
                 and row["id"] == make_news_id(name, url, title)):
             if not _builtin_identity_possible(name, row["lang"]):
                 recovered_type = "custom_rss"
-                remember_new_id(name, url, title, row["id"])
+                remember_new_id(name, url, row["id"])
             elif any(_same_origin(url, feed) for feed in by_name[name]):
                 recovered_type = "legacy_rss"
         sources = json.loads(row["related_sources_json"])
@@ -63,7 +66,7 @@ def migrate_custom_provenance(conn, feeds):
                                   (old_id, row["id"])).fetchone()
             if member and not _builtin_identity_possible(name):
                 source["source_type"] = "custom_rss"
-                remember_new_id(name, url, "", row["id"])
+                remember_new_id(name, url, row["id"])
                 changed = True
             elif any(_same_origin(url, feed) for feed in by_name[name]):
                 # A related link lacks the original type/title. The configured feed could

@@ -23,7 +23,7 @@ from .models import (
 )
 from .sectors import matching_themes
 from .weights import (
-    NEUTRAL_SENTIMENT, QUOTE_MAX_STRENGTH, clamp, corroborated_source_cred, corroboration_count,
+    NEUTRAL_SENTIMENT, QUOTE_MAX_STRENGTH, clamp, corroborated_source_cred,
     impact_score, recency_score, without_corroboration,
 )
 
@@ -682,7 +682,7 @@ def source_assessment(news: RawNews, *, model_rumor: bool = False) -> tuple[bool
     base = _source_base(news)
     title = _attribution_text(news, news.title)
     text = f"{title}\n{_attribution_text(news, news.summary)}"
-    count = corroboration_count(news.summary)
+    count = news.corroborating_sources
     marker = _rumor_pattern(news)
     attribution = marker.search(text)
     rebuttal = _FLASH_REBUTTAL.search(title) if marker is _FLASH_RUMOR else None

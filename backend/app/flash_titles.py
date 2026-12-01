@@ -129,7 +129,7 @@ def cluster_body(original: str, display: str) -> str:
 def migrate_flash_titles(conn: Connection) -> int:
     changed = 0
     for source in FLASH_SOURCES:
-        rows = conn.execute("SELECT * FROM news WHERE source_name=? AND lang='zh'",
+        rows = conn.execute("SELECT * FROM news WHERE source_type='media' AND source_name=? AND lang='zh'",
                             (source,)).fetchall()
         for row in valid_news_rows(rows):
             original, summary = row["title"], row["summary"]

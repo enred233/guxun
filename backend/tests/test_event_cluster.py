@@ -45,11 +45,11 @@ def test_rolling_quote_keeps_latest_and_source_history(db: Database) -> None:
         assert row["dup_count"] == 1
         serialized = store.serialize(dict(row))
         assert serialized["related_sources"] == [{
-            "source_name": "财联社电报",
+            "source_name": "财联社电报", "source_type": "media",
             "source_url": "https://example.com/cls",
             "published_at": cls.published_at.isoformat().replace("+00:00", "Z"),
         }]
-        assert "另有 1 家来源报道" in store.raw_from_row(row).summary
+        assert store.raw_from_row(row).corroborating_sources == 1
 
 
 def test_bare_price_can_match_rewritten_event() -> None:
@@ -286,7 +286,7 @@ def test_only_new_independent_source_invalidates_a_recent_current_score(db: Data
     store.add_many([replace(item, id="other-publisher", source_name="财联社电报", source_url="https://example.com/other",
                             source_type="media")])
     assert [item.id for item in store.unscored()] == ["primary"]
-    assert "另有 1 家来源报道" in store.unscored()[0].summary
+    assert store.unscored()[0].corroborating_sources == 1
 
 
 @pytest.mark.parametrize(("source_type", "verification"), [("media", "news"), ("official", "official")])
@@ -550,7 +550,7 @@ def test_followup_cannot_conflict_with_a_merged_acquisition_price(db: Database) 
         row = conn.execute("SELECT * FROM news WHERE id='primary'").fetchone()
         source = store.serialize(row)["related_sources"][0]
         assert source["source_url"] == first.source_url
-        assert set(source) == {"source_name", "source_url", "published_at"}
+        assert set(source) == {"source_name", "source_url", "published_at", "source_type"}
 
 
 def test_joint_venture_rejects_other_named_and_unnamed_ventures() -> None:

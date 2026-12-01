@@ -717,16 +717,12 @@ def is_community_source(source_type: str | None, source_name: str | None) -> boo
 
 
 def related_source(row: Any) -> dict[str, Any]:
-    source = {
+    return {
         "source_name": row["source_name"],
         "source_url": row["source_url"],
         "published_at": row["published_at"],
+        "source_type": "social" if is_community_source(row["source_type"], row["source_name"]) else row["source_type"],
     }
-    if is_community_source(row["source_type"], row["source_name"]):
-        source["source_type"] = "social"
-    elif row["source_type"] in UNVERIFIED_RSS_TYPES:
-        source["source_type"] = row["source_type"]
-    return source
 
 
 def _related(row: Any) -> list[dict[str, Any]]:
@@ -739,7 +735,8 @@ def _related(row: Any) -> list[dict[str, Any]]:
 
 def public_related_sources(row: Any) -> list[dict[str, Any]]:
     return [
-        {key: value for key, value in source.items() if key in {"source_name", "source_url", "published_at"}}
+        {key: value for key, value in source.items() if key in {"source_name", "source_url", "published_at"}
+         or (key == "source_type" and isinstance(value, str))}
         for source in _related(row)
     ]
 

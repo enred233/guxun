@@ -184,7 +184,7 @@ internal fun NewsCardHeadline(
     }
 }
 
-internal val NewsItem.displaySourceName: String get() = mediaSourceName(sourceDisplay ?: sourceName)
+internal val NewsItem.displaySourceName: String get() = mediaSourceName(sourceDisplay ?: sourceName, sourceType)
 
 internal val NewsItem.credibilityLabel: String
     get() = credibility?.takeIf { it in 0..100 }?.let { "$it/100" } ?: "暂无"
