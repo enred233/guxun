@@ -26,7 +26,7 @@ def configure_logging() -> Path:
         root.addHandler(handler)
         root.setLevel(logging.INFO)
     redaction = SensitiveDataFilter()
-    for target in [root, logging.getLogger("uvicorn.access")]:
+    for target in [root, logging.getLogger("uvicorn.access"), logging.getLogger("httpx")]:
         target.addFilter(redaction)
         for target_handler in target.handlers:
             target_handler.addFilter(redaction)

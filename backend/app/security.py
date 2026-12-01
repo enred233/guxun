@@ -10,6 +10,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 _TOKEN_QUERY = re.compile(r"(?i)([?&]token=)[^&\s]*")
+_OUTGOING_QUERY = re.compile(r"(https?://[^?\s]+)\?\S+", re.I)
 
 
 def _redact(value: str) -> str:
@@ -18,6 +19,11 @@ def _redact(value: str) -> str:
 
 class SensitiveDataFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
+        if record.name == "httpx":
+            # HTTPX passes a URL object as a formatting argument. Subscription providers
+            # choose their own query names, so redact the entire outgoing query.
+            record.msg = _OUTGOING_QUERY.sub(r"\1?[redacted]", record.getMessage())
+            record.args = ()
         if isinstance(record.msg, str):
             record.msg = _redact(record.msg)
         if isinstance(record.args, tuple):

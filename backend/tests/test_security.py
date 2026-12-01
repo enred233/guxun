@@ -4,6 +4,7 @@ import logging
 from dataclasses import replace
 from pathlib import Path
 
+import httpx
 from fastapi.testclient import TestClient
 
 import app.security as security
@@ -22,6 +23,14 @@ def test_all_non_health_routes_require_token(db: Database, tmp_path: Path) -> No
         health = client.get("/v1/health")
         assert health.status_code == 200
         assert set(health.json()) == {"status", "time"}
+
+
+def test_httpx_feed_request_omits_arbitrary_query_values() -> None:
+    url = httpx.URL("https://feeds.example/daily", params={"subscription": "fixture", "region": "east"})
+    record = logging.LogRecord("httpx", logging.INFO, __file__, 1, 'HTTP Request: %s %s "%s"',
+                               ("GET", url, "200 OK"), None)
+    SensitiveDataFilter().filter(record)
+    assert record.getMessage() == 'HTTP Request: GET https://feeds.example/daily?[redacted] "200 OK"'
 
 
 def test_access_log_query_token_is_redacted() -> None:
