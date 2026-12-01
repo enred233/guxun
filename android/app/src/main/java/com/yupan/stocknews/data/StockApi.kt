@@ -26,6 +26,10 @@ internal interface StockApi {
     @GET("v1/server-info")
     suspend fun serverInfo(): ServerInfo
 
+    @GET("v1/diagnostics")
+    @Headers("Cache-Control: no-cache")
+    suspend fun diagnostics(): BackendDiagnostics
+
     @GET("v1/market-status")
     suspend fun marketStatus(): MarketStatusResponse
 

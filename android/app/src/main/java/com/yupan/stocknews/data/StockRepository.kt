@@ -137,6 +137,9 @@ class StockRepository(context: Context) {
         }
     }
 
+    internal suspend fun backendDiagnostics(settings: AppSettings): BackendDiagnostics? =
+        backend { api(settings).fetchDiagnostics() }
+
     internal suspend fun aboutInfo(settings: AppSettings): ServerInfo? =
         if (settings.demoMode || settings.serverUrl.isBlank()) null else backend { api(settings).serverInfo() }
 

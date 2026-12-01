@@ -7,6 +7,7 @@ import android.os.Build
 import com.yupan.stocknews.BuildConfig
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.TimeSource
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
@@ -52,10 +53,12 @@ internal data class ServerDiagnostics(
 internal data class ServerConnectionState(
     val connection: ActiveServerConnection? = null,
     val needsLanPermission: Boolean = false,
-    val unauthorized: Boolean = false,
+    val httpStatus: Int? = null,
     val demoSelected: Boolean = false,
     val unavailable: Boolean = false,
-)
+) {
+    val unauthorized get() = httpStatus == 401 || httpStatus == 403
+}
 
 internal class ServerConnections(
     private val store: StockStore,
@@ -72,7 +75,12 @@ internal class ServerConnections(
         val last = normalizedServerBase(settings.serverUrl)
         val hasLanAccess = hasLanPermission()
         var needsLanPermission = false
-        var unauthorized = false
+        val failedStatus = AtomicInteger()
+        fun rememberFailure(code: Int) {
+            // Parallel candidate probes may fail differently. Prefer actionable authentication failures.
+            if (code == 401 || code == 403) failedStatus.set(code)
+            else if (code in 500..599) failedStatus.compareAndSet(0, code)
+        }
 
         fun canProbe(address: HttpUrl): Boolean {
             if (hasLanAccess || address.channel() != ServerChannel.LAN) return true
@@ -83,7 +91,7 @@ internal class ServerConnections(
         suspend fun verify(probe: ActiveServerConnection): ServerConnectionState? {
             val address = requireNotNull(normalizedServerBase(probe.address))
             val credential = store.credentialFor(settings, address)
-            val info = probeOrNull(onHttpError = { code -> unauthorized = unauthorized || code == 401 || code == 403 }) {
+            val info = probeOrNull(::rememberFailure) {
                 serverApi(address, credential, probeClient).connectionInfo(allowTokenlessFallback = credential == null)
             } ?: return null
             if (!store.rememberConnectedServer(settings, probe, info, leaveDemo = probeWhileDemo)) {
@@ -93,7 +101,7 @@ internal class ServerConnections(
         }
 
         suspend fun probe(address: HttpUrl): ServerConnectionState? =
-            if (canProbe(address)) probeOrNull { measureHealth(address) }?.let { verify(it) } else null
+            if (canProbe(address)) probeOrNull(::rememberFailure) { measureHealth(address) }?.let { verify(it) } else null
 
         if (pinned != null) {
             probe(pinned)?.let { return@withLock it }
@@ -104,7 +112,7 @@ internal class ServerConnections(
                     probe(last)?.let { return@withLock it }
                 }
                 val candidates = builtIns.addresses.filter { it != last && it.channel() == channel && canProbe(it) }
-                race(candidates, ::verify)?.let { return@withLock it }
+                race(candidates, ::rememberFailure, ::verify)?.let { return@withLock it }
             }
 
             // Discovery addresses are tried without the built-in token.
@@ -114,12 +122,12 @@ internal class ServerConnections(
             val discovered = cachedAddresses.mapNotNull(::normalizedServerBase).distinct().filter {
                 it != last && it !in builtIns.addresses && !builtIns.isRetiredQuickTunnel(it) && canProbe(it)
             }
-            race(discovered, ::verify)?.let { return@withLock it }
+            race(discovered, ::rememberFailure, ::verify)?.let { return@withLock it }
         }
 
         ServerConnectionState(
             needsLanPermission = needsLanPermission,
-            unauthorized = unauthorized,
+            httpStatus = failedStatus.get().takeIf { it != 0 },
             demoSelected = prefersDemo,
             unavailable = true,
         )
@@ -145,11 +153,12 @@ internal class ServerConnections(
 
     private suspend fun race(
         candidates: List<HttpUrl>,
+        onHttpError: (Int) -> Unit,
         verify: suspend (ActiveServerConnection) -> ServerConnectionState?,
     ): ServerConnectionState? = coroutineScope {
         val replies = Channel<ActiveServerConnection?>(candidates.size)
         val probes = candidates.map { address ->
-            launch { replies.send(probeOrNull { measureHealth(address) }) }
+            launch { replies.send(probeOrNull(onHttpError) { measureHealth(address) }) }
         }
         try {
             repeat(probes.size) {

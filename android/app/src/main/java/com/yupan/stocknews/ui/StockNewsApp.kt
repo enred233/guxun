@@ -76,6 +76,7 @@ import com.yupan.stocknews.ui.news.NewsDetailScreen
 import com.yupan.stocknews.ui.news.SignalGuideSheet
 import com.yupan.stocknews.ui.settings.ConnectionDiagnosticsScreen
 import com.yupan.stocknews.ui.settings.HotConnectionStatus
+import com.yupan.stocknews.ui.settings.BackendDiagnosticsCard
 import com.yupan.stocknews.ui.settings.SettingsScreen
 import com.yupan.stocknews.ui.settings.hotConnectionStatus
 import com.yupan.stocknews.ui.settings.needsServerSetup
@@ -133,7 +134,7 @@ fun StockNewsApp(
     val lanPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val action = pendingLanAction
         pendingLanAction = null
-        if (granted) action?.invoke()
+        if (granted) action?.invoke() else model.lanAccessDenied()
     }
     fun withLanAccess(required: Boolean, action: () -> Unit) {
         if (required && Build.VERSION.SDK_INT >= 37 &&
@@ -180,7 +181,9 @@ fun StockNewsApp(
                     onTestServer = { address, token ->
                         withLanAccess(isLanServer(address)) { model.testServer(address, token) }
                     },
-                    onSaveServer = { address, token -> model.saveServer(address, token, finishWelcome = true) },
+                    onSaveServer = { address, token ->
+                        withLanAccess(isLanServer(address)) { model.saveServer(address, token, finishWelcome = true) }
+                    },
                 )
                 return@StockNewsTheme
             }
@@ -336,6 +339,13 @@ fun StockNewsApp(
                     LaunchedEffect(config) { info = attempt { model.repository.aboutInfo(config) }.getOrNull() }
                     SettingsScreen(
                         serverInfo = info,
+                        liveDiagnostics = {
+                            if (!config.demoMode && config.credential != null && connection.active?.address == config.serverUrl) {
+                                androidx.compose.runtime.key(config) {
+                                    BackendDiagnosticsCard(info) { model.repository.backendDiagnostics(config) }
+                                }
+                            }
+                        },
                         settings = settings,
                         connection = connection,
                         onSave = { address, token ->

@@ -81,6 +81,7 @@ fun SettingsScreen(
     onOpenDiagnostics: () -> Unit = {},
     onOpenBookmarks: () -> Unit = {},
     serverInfo: ServerInfo? = null,
+    liveDiagnostics: (@Composable () -> Unit)? = null,
 ) {
     var address by rememberSaveable(settings.manualServerUrl, settings.serverConfigRevision) {
         mutableStateOf(settings.manualServerUrl)
@@ -145,6 +146,7 @@ fun SettingsScreen(
 
             SettingsSection("服务器") {
                 ActiveConnection(connection)
+                liveDiagnostics?.invoke()
                 TextButton(onClick = onOpenDiagnostics) { Text("连接诊断") }
                 if (connection.needsLanPermission) {
                     Text(
@@ -280,7 +282,7 @@ fun SettingsScreen(
 }
 
 internal fun ServerInfo.updateDescriptions(): List<String> = buildList {
-    val groups = mapOf("fast" to "快讯", "regular" to "常规", "community" to "社区")
+    val groups = mapOf("fast" to "快讯", "regular" to "常规", "community" to "社区", "custom" to "自定义订阅")
     val intervals = ingestIntervals.orEmpty().filterValues { it > 0 }.map { (group, seconds) ->
         val duration = if (seconds % 60 == 0) "${seconds / 60} 分钟" else "$seconds 秒"
         "${groups[group] ?: group}每 $duration"

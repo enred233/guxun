@@ -16,7 +16,7 @@ class WatchlistSyncTest {
             }
             val initial = WatchlistUiState(statusMessage = "服务器暂不可用 · 腾讯行情")
             val failed = initial.withSyncResult(sync())
-            assertEquals("自选同步失败 · 服务器拒绝访问，请检查访问令牌。", failed.syncError)
+            assertEquals("自选同步失败 · 访问令牌无效或未填写。", failed.syncError)
             assertEquals(initial.statusMessage, failed.statusMessage)
             status.set(200)
             assertNull(failed.withSyncResult(sync()).syncError)

@@ -32,6 +32,7 @@ import com.yupan.stocknews.ui.news.NewsSort
 import com.yupan.stocknews.ui.settings.needsHotConnection
 import com.yupan.stocknews.ui.settings.ConnectionUiState
 import com.yupan.stocknews.ui.settings.EXTERNAL_NETWORK_HINT
+import java.io.IOException
 import java.time.Instant
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeSource
@@ -434,11 +435,16 @@ class AppViewModel(application: Application, private val savedState: SavedStateH
             return
         }
         requestConnection(refreshData = true) {
+            if (finishWelcome) repository.testConnection(requireNotNull(normalizedServerBase(address)), token)
             repository.saveServerSettings(url.orEmpty(), token)
             if (finishWelcome) repository.completeWelcome()
             _connection.value = ConnectionUiState(busy = true)
             resolveConnection(probeWhileDemo = true)
         }
+    }
+
+    fun lanAccessDenied() {
+        _connection.update { it.copy(title = "请先允许局域网访问。", details = emptyList(), needsLanPermission = true, error = true) }
     }
 
     fun retryConnection() {
@@ -481,15 +487,15 @@ class AppViewModel(application: Application, private val savedState: SavedStateH
             }
             return ConnectionUiState(active = active)
         }
-        val title = when {
-            resolved.unauthorized -> "服务器拒绝访问，请检查访问令牌。"
+        val title = httpConnectionError(resolved.httpStatus) ?: when {
+            resolved.needsLanPermission -> "请先允许局域网访问。"
             resolved.demoSelected && !resolved.unavailable -> "演示数据已开启"
-            else -> "服务器暂不可用 · 可查看已缓存的数据"
+            else -> UNREACHABLE_SERVER
         }
         return ConnectionUiState(
             title = title,
-            details = if (resolved.unavailable) listOf(EXTERNAL_NETWORK_HINT) else emptyList(),
-            error = resolved.unauthorized,
+            details = if (title == UNREACHABLE_SERVER) listOf(EXTERNAL_NETWORK_HINT) else emptyList(),
+            error = resolved.httpStatus != null || resolved.unavailable,
             needsLanPermission = resolved.needsLanPermission,
             demoSelected = resolved.demoSelected,
             unavailable = resolved.unavailable,
@@ -506,7 +512,7 @@ class AppViewModel(application: Application, private val savedState: SavedStateH
         viewModelScope.launch {
             _connection.value = attempt { request() }.getOrElse {
                 _connection.value.copy(
-                    busy = false, title = connectionError(it, "连接失败，请检查地址和网络。"), details = emptyList(), error = true,
+                    busy = false, title = connectionError(it), details = emptyList(), error = true,
                 )
             }
             if (!initialConnectionComplete.value) {
@@ -547,10 +553,17 @@ internal inline fun <T> attempt(block: () -> T): Result<T> = try {
     Result.failure(error)
 }
 
-internal fun connectionError(error: Throwable, fallback: String): String {
-    val http = generateSequence(error) { it.cause }.filterIsInstance<HttpException>().firstOrNull()
-    return when (http?.code()) {
-        401, 403 -> "服务器拒绝访问，请检查访问令牌。"
-        else -> (error as? DataUnavailableException)?.message ?: fallback
-    }
+private const val UNREACHABLE_SERVER = "无法连接服务器，请检查地址、局域网或 Tailscale。"
+
+private fun httpConnectionError(status: Int?): String? = when (status) {
+    401, 403 -> "访问令牌无效或未填写。"
+    in 500..599 -> "服务器内部错误。"
+    else -> null
+}
+
+internal fun connectionError(error: Throwable, fallback: String? = null): String {
+    val causes = generateSequence(error) { it.cause }
+    httpConnectionError(causes.filterIsInstance<HttpException>().firstOrNull()?.code())?.let { return it }
+    if (fallback == null && causes.any { it is IOException }) return UNREACHABLE_SERVER
+    return (error as? DataUnavailableException)?.message ?: fallback ?: "连接失败，请检查地址和网络。"
 }
