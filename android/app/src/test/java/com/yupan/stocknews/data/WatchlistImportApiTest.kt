@@ -71,6 +71,7 @@ class WatchlistImportApiTest {
             val store = StockStore(prefs, BuiltInServers(emptyList(), "")) { emptyList() }
             val expected = store.settings.first()
             val item = stock("ONE")
+            val synced = stock("TWO")
             val mutex = Mutex()
             val waiting = CompletableDeferred<Long>()
             val resume = CompletableDeferred<Unit>()
@@ -88,12 +89,18 @@ class WatchlistImportApiTest {
             }
             withTimeout(5_000) {
                 assertEquals(75_000L, waiting.await())
-                mutex.withLock { assertEquals(listOf(true), lockedDuringCall) }
+                mutex.withLock {
+                    store.addWatchlist(synced, null)
+                    val addition = store.pendingChanges().single()
+                    assertEquals(synced.id, addition.instrumentId)
+                    store.reconcileWatchlist(expected, listOf(synced), setOf(addition.revision))
+                }
                 resume.complete(Unit)
                 assertEquals(WatchlistImportResult(1, 0, 0), result.await())
             }
             assertEquals(listOf(true, true), lockedDuringCall)
-            assertEquals(listOf(item), store.watchlist.first())
+            assertEquals(listOf(synced, item), store.watchlist.first())
+            assertTrue(store.pendingChanges().isEmpty())
             assertFalse(mutex.isLocked)
         }
     }

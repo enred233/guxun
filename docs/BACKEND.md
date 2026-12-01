@@ -17,7 +17,7 @@ After `docker compose up`, open [the status and setup page](http://127.0.0.1:800
 
 Set `API_TOKEN` to a long random value before the service is reachable from another device. With a token configured:
 
-- `GET /`, `HEAD /`, `/v1/health` and CORS preflight stay open
+- `GET /`, `HEAD /`, `/v1/health` and CORS preflight from a configured origin stay open. A preflight must include both `Origin` and `Access-Control-Request-Method`
 - every other route requires the `X-Api-Token` header or a `token` query parameter
 
 `/v1/server-info` and `/v1/diagnostics` always require a configured token. An empty token is appropriate only for a trusted loopback experiment. `CORS_ORIGINS` is a comma-separated allow-list. Leaving it empty disables browser cross-origin access.

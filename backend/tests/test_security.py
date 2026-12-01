@@ -91,22 +91,33 @@ def test_request_body_limit_includes_chunked_requests(client: TestClient) -> Non
 
 
 def test_cors_is_opt_in_and_preflight_does_not_expose_data(db: Database, tmp_path: Path) -> None:
-    default_app = create_app(settings_for(tmp_path), db=db, enable_background=False)
+    origin = "https://app.example"
+    headers = {"Origin": origin, "Access-Control-Request-Method": "GET", "Access-Control-Request-Headers": "X-Api-Token"}
+    settings = settings_for(tmp_path, "secret")
+    default_app = create_app(settings, db=db, enable_background=False)
     with TestClient(default_app) as client:
         response = client.get("/v1/health", headers={"Origin": "https://evil.example"})
         assert "access-control-allow-origin" not in response.headers
+        for path, request_headers in (("/", {}), ("/v1/news", {}), ("/v1/news", headers)):
+            denied = client.options(path, headers=request_headers)
+            assert denied.status_code == 401
+            assert denied.json()["error"] == "unauthorized"
+            assert set(denied.json()) == {"error", "message"}
 
-    settings = replace(settings_for(tmp_path, "secret"), cors_origins=("https://app.example",))
+    settings = replace(settings, cors_origins=(origin,))
     app = create_app(settings, db=db, enable_background=False)
     with TestClient(app) as client:
-        origin = "https://app.example"
-        preflight = client.options("/v1/instruments", headers={
-            "Origin": origin,
-            "Access-Control-Request-Method": "GET",
-            "Access-Control-Request-Headers": "X-Api-Token",
-        })
+        preflight = client.options("/v1/instruments", headers=headers)
         assert preflight.status_code == 200
         assert preflight.headers["access-control-allow-origin"] == origin
+        assert preflight.text == "OK"
+        for incomplete_or_disallowed in (
+            {"Origin": origin}, {"Access-Control-Request-Method": "GET"}, {**headers, "Origin": "https://other.example"},
+        ):
+            denied = client.options("/v1/instruments", headers=incomplete_or_disallowed)
+            assert denied.status_code == 401
+            assert denied.json()["error"] == "unauthorized"
+            assert "access-control-allow-origin" not in denied.headers
         denied = client.get("/v1/instruments", headers={"Origin": origin})
         assert denied.status_code == 401
         allowed = client.get("/v1/instruments", headers={"Origin": origin, "X-Api-Token": "secret"})

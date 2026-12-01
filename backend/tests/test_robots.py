@@ -88,8 +88,10 @@ def test_public_and_custom_collectors_honor_rfc9309_rules(monkeypatch, rules, ur
     custom, = _custom_feeds("Desk|" + url)
     if allowed:
         public_feeds.collect_public_feed(feed)
+        assert fetched == ["https://example.org/robots.txt", url]
+        fetched.clear()
         collectors._collect_custom_feed(custom)
-        assert url in fetched
+        assert fetched == ["https://example.org/robots.txt", url]
     else:
         with pytest.raises(PermissionError):
             public_feeds.collect_public_feed(feed)

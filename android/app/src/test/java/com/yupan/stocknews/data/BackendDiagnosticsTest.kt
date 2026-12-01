@@ -12,12 +12,68 @@ import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 import retrofit2.HttpException
 
 class BackendDiagnosticsTest {
     @get:Rule val folder = TemporaryFolder()
+
+    @Test fun copiedDiagnosticsContainOnlyIssueSafeFields() {
+        val privateHost = "private.example.test"
+        val token = "fixture-credential"
+        val address = "https://$privateHost"
+        val feedId = "$address/feed-id"
+        val feedName = "$address/feed-name"
+        val data = BackendDiagnostics(
+            version = "1.7.4", tokenConfigured = true,
+            scorer = DiagnosticsScorer("openai", "heuristic", "lab/example-2.5:mini",
+                apiKeyConfigured = true, baseUrlConfigured = false),
+            sources = DiagnosticsSources(
+                flashEnabled = false, regularEnabled = true, communityEnabled = false,
+                customFeeds = listOf(DiagnosticsFeed(feedId, feedName)), health = mapOf(
+                    feedId to SourceHealth(status = "down", lastError = "X-Api-Token: $token"),
+                    "desk" to SourceHealth(status = "ok"),
+                ),
+            ),
+            storage = DiagnosticsStorage(unscored = 17),
+        )
+        val summary = requireNotNull(ServerStatus(data).diagnosticSummary("2.0.1"))
+        assertEquals("""
+            应用版本 · 2.0.1
+            后端版本 · 1.7.4
+            首选评分器 · openai
+            当前评分器 · heuristic
+            配置模型 · lab/example-2.5:mini
+            已配置 AI 密钥 · 是
+            已配置 AI 服务地址 · 否
+            已配置访问令牌 · 是
+            启用国内快讯 · 否
+            启用全球 RSS · 是
+            启用社区订阅 · 否
+            数据源 1 正常 · 0 降级 · 1 不可用
+            待评分新闻 · 17 条
+        """.trimIndent(), summary)
+        for (privateValue in listOf(privateHost, token, address, feedId, feedName, "X-Api-Token")) {
+            assertFalse(summary.contains(privateValue))
+        }
+    }
+
+    @Test fun copiedLegacySummaryOmitsAddressesAndMissingSections() {
+        val legacy = ServerInfo(version = "0.12.6", scorer = "heuristic",
+            publicUrl = "https://private.example.test", lanUrls = listOf("http://internal.example.test"))
+        assertEquals("应用版本 · 2.0.1\n后端版本 · 0.12.6\n评分器 · heuristic",
+            ServerStatus(legacyInfo = legacy).diagnosticSummary("2.0.1"))
+        assertNull(ServerStatus().diagnosticSummary("2.0.1"))
+    }
+
+    @Test fun copiedSummaryDropsAddressesAndFreeTextEvenInDisplayFields() {
+        for (value in listOf("https://private.example.test/v1", "host.example.test", "local:8000", "model\nAuthorization: fixture")) {
+            val data = BackendDiagnostics(version = value, scorer = DiagnosticsScorer(value, value, value))
+            assertEquals("应用版本 · 2.0.1", ServerStatus(data).diagnosticSummary("2.0.1"))
+        }
+    }
 
     @Test fun sameAddressReconnectRefreshesAboutAndLegacyDiagnostics() = runBlocking {
         withPreferenceStore(File(folder.root, "reconnect.preferences_pb")) { prefs ->

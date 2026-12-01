@@ -59,6 +59,45 @@ internal data class DiagnosticsStorage(
 
 internal data class ServerStatus(val diagnostics: BackendDiagnostics? = null, val legacyInfo: ServerInfo? = null)
 
+private val versionNumber = Regex("""v?\d+(?:\.\d+){0,2}(?:[-+][A-Za-z0-9-]+(?:\.\d+)*)?""")
+private val providers = setOf("heuristic", "openai", "kimi", "codex")
+// Model IDs may have a vendor prefix, version number or Ollama tag. Exclude URLs, hosts and free text.
+private val modelId = Regex("""(?:[A-Za-z0-9_-]+/)?[A-Za-z][A-Za-z0-9_-]*(?:\.\d[A-Za-z0-9_-]*)*(?::[A-Za-z0-9_-]*[A-Za-z][A-Za-z0-9_-]*)?""")
+
+internal fun ServerStatus.diagnosticSummary(appVersion: String): String? {
+    val data = diagnostics
+    if (data == null && legacyInfo == null) return null
+    return buildList {
+        fun flag(label: String, enabled: Boolean?) {
+            enabled?.let { add("$label · " + if (it) "是" else "否") }
+        }
+
+        add("应用版本 · $appVersion")
+        (data?.version ?: legacyInfo?.version)?.takeIf(versionNumber::matches)?.let { add("后端版本 · $it") }
+        if (data == null) {
+            legacyInfo?.scorer?.takeIf(providers::contains)?.let { add("评分器 · $it") }
+            legacyInfo?.sources?.let { add(sourceHealthSummary(it.values)) }
+        } else {
+            with(data.scorer) {
+                preferred?.takeIf(providers::contains)?.let { add("首选评分器 · $it") }
+                active?.takeIf(providers::contains)?.let { add("当前评分器 · $it") }
+                model?.takeIf { it.length <= 128 && !it.startsWith("sk-", ignoreCase = true) && modelId.matches(it) }
+                    ?.let { add("配置模型 · $it") }
+                flag("已配置 AI 密钥", apiKeyConfigured)
+                flag("已配置 AI 服务地址", baseUrlConfigured)
+            }
+            flag("已配置访问令牌", data.tokenConfigured)
+            with(data.sources) {
+                flag("启用国内快讯", flashEnabled)
+                flag("启用全球 RSS", regularEnabled)
+                flag("启用社区订阅", communityEnabled)
+                if (enabledNews != null || health.isNotEmpty()) add(newsSummary())
+            }
+            data.storage.unscored?.let { add("待评分新闻 · ${it} 条") }
+        }
+    }.joinToString("\n")
+}
+
 internal suspend fun StockApi.fetchDiagnostics(): ServerStatus = try {
     ServerStatus(diagnostics = diagnostics())
 } catch (error: HttpException) {

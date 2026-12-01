@@ -147,7 +147,7 @@ def create_app(
         )
     app.add_middleware(RequestSizeLimitMiddleware)
     app.add_middleware(GZipMiddleware, minimum_size=500)
-    app.add_middleware(TokenAuthenticationMiddleware, token=settings.api_token)
+    app.add_middleware(TokenAuthenticationMiddleware, token=settings.api_token, cors_origins=settings.cors_origins)
     app.add_middleware(RateLimitMiddleware)
 
     @app.exception_handler(StarletteHTTPException)

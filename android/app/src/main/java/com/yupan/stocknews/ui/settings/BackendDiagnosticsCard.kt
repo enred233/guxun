@@ -1,5 +1,9 @@
 package com.yupan.stocknews.ui.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.os.Build
+import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,17 +22,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import com.yupan.stocknews.BuildConfig
 import com.yupan.stocknews.data.ServerStatus
+import com.yupan.stocknews.data.diagnosticSummary
 import com.yupan.stocknews.ui.attempt
 import com.yupan.stocknews.ui.connectionError
 import java.util.Locale
 
 @Composable
 internal fun BackendDiagnosticsCard(load: suspend () -> ServerStatus) {
+    val context = LocalContext.current
     var refresh by remember { mutableIntStateOf(0) }
     var loading by remember { mutableStateOf(true) }
     var snapshot by remember { mutableStateOf<ServerStatus?>(null) }
+    val summary = remember(snapshot) { snapshot?.diagnosticSummary(BuildConfig.VERSION_NAME) }
     var error by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(refresh) {
         loading = true
@@ -68,6 +77,15 @@ internal fun BackendDiagnosticsCard(load: suspend () -> ServerStatus) {
                 snapshot?.legacyInfo?.scorer?.let { Text("评分器 · $it") }
             }
             error?.let { Text("刷新失败 · $it", color = MaterialTheme.colorScheme.error) }
+            TextButton(enabled = summary != null, onClick = {
+                val clipboard = context.getSystemService(ClipboardManager::class.java)
+                if (summary != null && clipboard != null) {
+                    clipboard.setPrimaryClip(ClipData.newPlainText("股讯诊断摘要", summary))
+                    if (Build.VERSION.SDK_INT < 33) {
+                        Toast.makeText(context, "已复制诊断摘要", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }) { Text("复制诊断摘要") }
         }
     }
 }

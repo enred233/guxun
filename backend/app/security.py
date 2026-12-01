@@ -37,9 +37,17 @@ class SensitiveDataFilter(logging.Filter):
 
 
 class TokenAuthenticationMiddleware:
-    def __init__(self, app: ASGIApp, token: str) -> None:
+    def __init__(self, app: ASGIApp, token: str, cors_origins: tuple[str, ...] = ()) -> None:
         self.app = app
         self.token = token
+        self.cors_origins = cors_origins
+
+    def _is_cors_preflight(self, request: Request) -> bool:
+        if request.method != "OPTIONS" or not self.cors_origins:
+            return False
+        origin = request.headers.get("origin")
+        return bool(origin and request.headers.get("access-control-request-method", "").strip()
+                    and (origin in self.cors_origins or "*" in self.cors_origins))
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -51,8 +59,11 @@ class TokenAuthenticationMiddleware:
             path = path[len(root_path):]
         public = path == "/v1/health" or (path == "/" and scope["method"] in {"GET", "HEAD"})
         requires_token = path in {"/v1/server-info", "/v1/diagnostics"} or (self.token and not public)
-        if requires_token and scope["method"] != "OPTIONS":
+        if requires_token:
             request = Request(scope)
+            if self._is_cors_preflight(request):
+                await self.app(scope, receive, send)
+                return
             supplied = request.headers.get("X-Api-Token") or request.query_params.get("token") or ""
             if not self.token or not secrets.compare_digest(supplied.encode("utf-8"), self.token.encode("utf-8")):
                 response = JSONResponse(
