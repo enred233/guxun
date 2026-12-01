@@ -38,6 +38,7 @@ private val apiToken = stringPreferencesKey("api_token")
 private val tokenBase = stringPreferencesKey("api_token_base_url")
 private val clearedBuiltInTokenBase = stringPreferencesKey("cleared_built_in_token_base")
 private val configRevision = longPreferencesKey("server_config_revision")
+private val lastWatchlistRemoval = stringPreferencesKey("last_watchlist_removal")
 private val retiredTunnelSettingsMigrated = booleanPreferencesKey("retired_tunnel_settings_migrated")
 
 internal object LegacyServerSettingsMigration : DataMigration<Preferences> {
@@ -282,6 +283,7 @@ internal class StockStore(
             values[if (demo) demoWatchlist else liveWatchlist] = wireJson.encodeToString(current.filterNot { it.id == id })
             if (!demo) {
                 val change = PendingWatchChange(id, false, UUID.randomUUID().toString())
+                values[lastWatchlistRemoval] = change.revision
                 values[pendingWatchlist] = wireJson.encodeToString(readPending(values).filterNot {
                     it.instrumentId == id
                 } + change)
@@ -290,6 +292,9 @@ internal class StockStore(
     }
 
     suspend fun pendingChanges() = readPending(safeData.first())
+
+    // A concurrent sync can acknowledge a removal and erase it from the pending queue.
+    suspend fun lastRemovalRevision() = safeData.first()[lastWatchlistRemoval]
 
     suspend fun reconcileWatchlist(
         expected: AppSettings,

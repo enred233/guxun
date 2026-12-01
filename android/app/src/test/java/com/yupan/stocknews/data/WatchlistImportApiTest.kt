@@ -1,8 +1,15 @@
 package com.yupan.stocknews.data
 
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeout
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -12,6 +19,8 @@ import okhttp3.Response
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okio.Buffer
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -50,9 +59,98 @@ class WatchlistImportApiTest {
                 200 to wireJson.encodeToString(WatchlistBatchResponse(added, 1 - added, emptyList(), listOf(row(cached))))
             }
             val backup = exportWatchlist(store.watchlist.first())
-            assertEquals(WatchlistImportResult(1, 0, 0), server.restoreWatchlist(backup, store, expected))
+            val mutex = Mutex()
+            assertEquals(WatchlistImportResult(1, 0, 0), server.restoreWatchlist(backup, store, expected, mutex))
             assertEquals(setOf(cached.id), remote)
-            assertEquals(WatchlistImportResult(0, 1, 0), server.restoreWatchlist(backup, store, expected))
+            assertEquals(WatchlistImportResult(0, 1, 0), server.restoreWatchlist(backup, store, expected, mutex))
+        }
+    }
+
+    @Test fun syncCanAcquireMutexWhileImportWaitsAndImportReacquiresItToRetry() = runBlocking {
+        withPreferenceStore(File(folder.root, "retry.preferences_pb")) { prefs ->
+            val store = StockStore(prefs, BuiltInServers(emptyList(), "")) { emptyList() }
+            val expected = store.settings.first()
+            val item = stock("ONE")
+            val mutex = Mutex()
+            val waiting = CompletableDeferred<Long>()
+            val resume = CompletableDeferred<Unit>()
+            val lockedDuringCall = mutableListOf<Boolean>()
+            val server = api {
+                lockedDuringCall += mutex.isLocked
+                if (lockedDuringCall.size == 1) 429 to "{}" else 200 to wireJson.encodeToString(
+                    WatchlistBatchResponse(1, 0, emptyList(), listOf(row(item))))
+            }
+            val result = async {
+                server.restoreWatchlist(exportWatchlist(listOf(item)), store, expected, mutex) {
+                    waiting.complete(it)
+                    resume.await()
+                }
+            }
+            withTimeout(5_000) {
+                assertEquals(75_000L, waiting.await())
+                mutex.withLock { assertEquals(listOf(true), lockedDuringCall) }
+                resume.complete(Unit)
+                assertEquals(WatchlistImportResult(1, 0, 0), result.await())
+            }
+            assertEquals(listOf(true, true), lockedDuringCall)
+            assertEquals(listOf(item), store.watchlist.first())
+            assertFalse(mutex.isLocked)
+        }
+    }
+
+    @Test fun retryAbortsAfterSettingsChangeOrAcknowledgedRemoval() = runBlocking {
+        for (changeServer in listOf(true, false)) {
+            withPreferenceStore(File(folder.root, "guard-$changeServer.preferences_pb")) { prefs ->
+                val store = StockStore(prefs, BuiltInServers(emptyList(), "")) { emptyList() }
+                val expected = store.settings.first()
+                val item = stock("ONE")
+                store.addWatchlistItems(listOf(item), expected = expected, syncedRevisions = emptySet())
+                val mutex = Mutex()
+                var calls = 0
+                val server = api {
+                    if (++calls == 1) 429 to "{}" else 200 to wireJson.encodeToString(
+                        WatchlistBatchResponse(1, 0, emptyList(), listOf(row(item))))
+                }
+                val error = runCatching {
+                    server.restoreWatchlist(exportWatchlist(listOf(item)), store, expected, mutex) {
+                        withTimeout(5_000) {
+                            mutex.withLock {
+                                if (changeServer) store.setDemoMode(true) else {
+                                    store.removeWatchlist(item.id)
+                                    val removal = store.pendingChanges().single()
+                                    store.reconcileWatchlist(expected, emptyList(), setOf(removal.revision))
+                                }
+                            }
+                        }
+                    }
+                }.exceptionOrNull()
+                assertTrue(error is DataUnavailableException)
+                assertEquals(1, calls)
+                assertFalse(mutex.isLocked)
+            }
+        }
+    }
+
+    @Test fun cancelledBackoffLeavesAnotherMutexOwnerAlone() = runBlocking {
+        withPreferenceStore(File(folder.root, "cancel.preferences_pb")) { prefs ->
+            val store = StockStore(prefs, BuiltInServers(emptyList(), "")) { emptyList() }
+            val expected = store.settings.first()
+            val mutex = Mutex()
+            val waiting = CompletableDeferred<Unit>()
+            val result = async {
+                api { 429 to "{}" }.restoreWatchlist(exportWatchlist(listOf(stock("ONE"))), store, expected, mutex) {
+                    waiting.complete(Unit)
+                    awaitCancellation()
+                }
+            }
+            withTimeout(5_000) {
+                waiting.await()
+                mutex.withLock {
+                    result.cancelAndJoin()
+                    assertTrue(mutex.isLocked)
+                }
+            }
+            assertFalse(mutex.isLocked)
         }
     }
 

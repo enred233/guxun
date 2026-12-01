@@ -5,8 +5,9 @@ import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.DateTimeParseException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
@@ -114,12 +115,30 @@ private fun <T> Response<T>.importBody(): T {
     return body() ?: throw DataUnavailableException("导入响应缺少标的信息。")
 }
 
-internal suspend fun StockApi.restoreWatchlist(text: String, store: StockStore, expected: AppSettings): WatchlistImportResult {
+internal suspend fun StockApi.restoreWatchlist(
+    text: String, store: StockStore, expected: AppSettings, mutex: Mutex,
+    wait: suspend (Long) -> Unit = { delay(it) },
+): WatchlistImportResult {
     val plan = withContext(Dispatchers.Default) { parseWatchlistImport(text) }
-    val pendingAtStart = store.pendingChanges().mapTo(mutableSetOf(), PendingWatchChange::revision)
-    return mergeWatchlist(plan, checkSettings = { store.requireImportSettings(expected) }, save = { items ->
-        store.addWatchlistItems(items, expected = expected, syncedRevisions = pendingAtStart)
-    })
+    val owner = Any()
+    mutex.lock(owner)
+    try {
+        val removalAtStart = store.lastRemovalRevision()
+        val pendingAtStart = store.pendingChanges().mapTo(mutableSetOf(), PendingWatchChange::revision)
+        return mergeWatchlist(plan, checkSettings = { store.requireImportSettings(expected) }, save = { items ->
+            store.addWatchlistItems(items, expected = expected, syncedRevisions = pendingAtStart)
+        }, wait = { millis ->
+            mutex.unlock(owner)
+            wait(millis)
+            mutex.lock(owner)
+            if (store.lastRemovalRevision() != removalAtStart) {
+                throw DataUnavailableException("等待期间自选已移除标的，请确认后重新导入。")
+            }
+            // The request loop checks the server binding again before retrying.
+        })
+    } finally {
+        if (mutex.holdsLock(owner)) mutex.unlock(owner)
+    }
 }
 
 internal suspend fun StockApi.mergeWatchlist(

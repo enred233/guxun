@@ -445,9 +445,7 @@ class StockRepository(context: Context) {
 
     internal suspend fun importWatchlist(expected: AppSettings, text: String): WatchlistImportResult {
         if (expected.demoMode || expected.serverUrl.isBlank()) throw DataUnavailableException("请先连接真实服务器。")
-        return watchlistSync.withLock {
-            backend { api(expected).restoreWatchlist(text, store, expected) }
-        }
+        return backend { api(expected).restoreWatchlist(text, store, expected, watchlistSync) }
     }
 
     suspend fun removeWatchlist(id: String) = store.removeWatchlist(id)
