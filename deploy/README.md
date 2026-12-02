@@ -62,6 +62,12 @@ Use the repository's Gradle wrapper with JDK 17 and the Android SDK packages req
 sh deploy/build-oss-apk.sh
 ```
 
-Both scripts build a clean Release APK with the existing debug signing configuration and write it to `dist/guxun-oss.apk`. They override the bundled server address, candidate addresses, access token, and discovery URL with empty values.
+Both scripts build a clean Release APK by default, using the existing debug signing configuration, and write it to `dist/guxun-oss.apk`. For repeated local builds, use `.\deploy\build-oss-apk.ps1 -Incremental` or `sh deploy/build-oss-apk.sh --incremental` to skip the clean step and let Gradle reuse unchanged outputs. Keep the default clean build for release artifacts. Both modes override the bundled server address, candidate addresses, access token, and discovery URL with empty values.
+
+Release CI sets fake local server defaults and verifies that they are not bundled. Before distributing a local OSS build, check the APK archive, signature, application ID, version, and empty release configuration from the repository root:
+
+    python3 deploy/check_oss_apk.py dist/guxun-oss.apk --build-tools "$ANDROID_HOME/build-tools/36.0.0" --version 1.2.0
+
+On Windows, use `python` and `--build-tools "$env:ANDROID_HOME\build-tools\36.0.0"`. Set `--version` to the expected Android `versionName` without the leading `v` from the release tag.
 
 Unofficial news and quote feeds are intended for personal research. Review the third-party terms before use. Do not redistribute this data commercially.

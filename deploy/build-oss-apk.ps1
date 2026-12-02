@@ -1,10 +1,16 @@
+[CmdletBinding()]
+param(
+    [switch]$Incremental
+)
+
 $ErrorActionPreference = "Stop"
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $DistDir = Join-Path $RepoRoot "dist"
 
 Push-Location (Join-Path $RepoRoot "android")
 try {
-    .\gradlew.bat clean :app:assembleRelease '-PserverUrl=' '-PserverCandidates=' '-PapiToken=' '-PdiscoveryUrl='
+    [string[]]$gradleTasks = if ($Incremental) { @(':app:assembleRelease') } else { @('clean', ':app:assembleRelease') }
+    .\gradlew.bat @gradleTasks '-PserverUrl=' '-PserverCandidates=' '-PapiToken=' '-PdiscoveryUrl='
     if ($LASTEXITCODE -ne 0) {
         throw "Gradle failed with exit code $LASTEXITCODE."
     }

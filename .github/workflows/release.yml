@@ -94,9 +94,22 @@ jobs:
       - name: JVM unit tests
         working-directory: android
         run: ./gradlew testDebugUnitTest --no-daemon
-      - name: Build OSS APK and checksum
+      - name: Test the OSS APK verifier
+        run: python3 -m unittest discover -s deploy -p test_check_oss_apk.py
+      - name: Build and verify OSS APK
         run: |
+          # Fake local defaults must not survive the public build wrapper.
+          printf '%s\n' \
+            'serverUrl=https://guxun-oss-verification-server.invalid/' \
+            'serverCandidates=https://guxun-oss-verification-candidate.invalid/' \
+            'apiToken=guxun-oss-verification-token' \
+            'discoveryUrl=https://guxun-oss-verification-discovery.invalid/' \
+            >> android/local.properties
           sh deploy/build-oss-apk.sh
+          version="$(printf '%s' "$GITHUB_REF_NAME" | sed 's/^v//')"
+          python3 deploy/check_oss_apk.py dist/guxun-oss.apk \
+            --build-tools "$ANDROID_HOME/build-tools/36.0.0" \
+            --version "$version"
           cd dist
           apk="guxun-${GITHUB_REF_NAME}-oss.apk"
           mv guxun-oss.apk "$apk"
